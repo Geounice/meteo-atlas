@@ -1,5 +1,5 @@
 """Import public GRIB2 without spatial thinning. Publish separate field files."""
-import argparse, datetime as dt, json, pathlib, re, tempfile
+import argparse, datetime as dt, json, pathlib, re, tempfile, gzip
 import numpy as np
 import requests
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
@@ -53,7 +53,7 @@ class Decoder:
         lon=np.rint(((codes_get_array(g,"longitudes")+180)%360-180)/self.res).astype(np.int32)
         result={}
         for zone in self.zones:
-            b=ZONES[zone];south,west=np.floor(np.array(b[:2])/self.res+1e-6).astype(int);north,east=np.ceil(np.array(b[2:])/self.res-1e-6).astype(int)
+            b=([28,-32,72,42] if self.model=="arpege" else [28,-65,72,48]) if zone=="europe" else ZONES[zone];south,west=np.floor(np.array(b[:2])/self.res+1e-6).astype(int);north,east=np.ceil(np.array(b[2:])/self.res-1e-6).astype(int)
             mask=(lat>=south)&(lat<=north)&(lon>=west)&(lon<=east)
             ix=np.flatnonzero(mask);ny,nx=north-south+1,east-west+1
             if len(ix)!=nx*ny:raise ValueError(f"{zone}: incomplete crop ({len(ix)} != {nx*ny})")
@@ -118,7 +118,11 @@ class Decoder:
                 row={"run":int(self.run.timestamp()),"times":[int((self.run+dt.timedelta(hours=h)).timestamp()) for h in leads],"grid":self.grids[zone],"resolution":self.res,"fields":{p:[encode(d[p][h]) for h in leads] for p in keys}}
                 if k+"_hours" in d:row["accumulation_hours"]=d[k+"_hours"]
                 if self.model=="ifs" and k=="cape":row["parameter_label"]="CAPE la plus instable (MUCAPE)"
-                path=out/f"{self.model}-{zone}-{k}.json";path.write_text(json.dumps(row,separators=(",",":"),allow_nan=False))
+                path=out/f"{self.model}-{zone}-{k}.json"
+                if zone=="europe":
+                    path=path.with_suffix(".json.gz")
+                    with gzip.open(path,"wt",compresslevel=5) as f:json.dump(row,f,separators=(",",":"),allow_nan=False)
+                else:path.write_text(json.dumps(row,separators=(",",":"),allow_nan=False))
                 if path.stat().st_size>95_000_000:raise ValueError("GitHub file size limit")
                 print("Published candidate",path,len(leads),row["grid"],flush=True)
 
