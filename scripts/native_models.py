@@ -110,7 +110,7 @@ class Decoder:
             if not all(len(d.get(k,{}))>=3 for k in core):raise RuntimeError(f"{zone}: missing required fields {[(k,len(d.get(k,{}))) for k in core]}")
             for k in FIELDS:
                 if k=="t500":continue
-                keys=["z500","pressure","t500"] if k=="z500" else [k]
+                keys=["z500","pressure","t500"] if k=="z500" else ["wind","u10","v10"] if k=="wind" else [k]
                 leads=sorted(set.intersection(*(set(d.get(p,{})) for p in keys)))
                 if len(leads)<3:continue
                 def encode(a):
