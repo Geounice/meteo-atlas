@@ -11,7 +11,7 @@ from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_
 
 UTC=dt.timezone.utc
 ZONES={"europe":[36,-16,61,29],"atlantic":[28,-65,72,48],"france":[40,-7,53,13],"nice":[43.3,6.35,44.55,8.05]}
-FIELDS=("z500","pressure","t500","t850","t2","cloud","gust","rain")
+FIELDS=("z500","pressure","t500","t850","t2","cloud","gust","rain","wind","u10","v10")
 STEPS=list(range(0,97,3))
 URL="https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl"
 SESSION=requests.Session()
@@ -19,9 +19,9 @@ SESSION.headers["User-Agent"]="MeteoAtlas/1.6 (personal weather visualization; g
 
 def download(run,hour):
     params={"file":f"gfs.t{run:%H}z.pgrb2.0p25.f{hour:03d}","dir":f"/gfs.{run:%Y%m%d}/{run:%H}/atmos","subregion":"","leftlon":-66,"rightlon":49,"toplat":73,"bottomlat":27}
-    for v in ("HGT","TMP","PRMSL","TCDC","GUST","APCP"):
+    for v in ("HGT","TMP","PRMSL","TCDC","GUST","APCP","UGRD","VGRD"):
         params["var_"+v]="on"
-    for v in ("500_mb","850_mb","2_m_above_ground","mean_sea_level","entire_atmosphere","surface"):
+    for v in ("500_mb","850_mb","2_m_above_ground","10_m_above_ground","mean_sea_level","entire_atmosphere","surface"):
         params["lev_"+v]="on"
     r=SESSION.get(URL,params=params,timeout=(15,100))
     r.raise_for_status()
@@ -39,6 +39,8 @@ def key(g):
     if s in ("2t","t","tmp") and typ=="heightAboveGround" and lev==2:return "t2",1,-273.15
     if s in ("prmsl","msl") and typ=="meanSea":return "pressure",.01,0
     if s in ("tcc","tcdc") and typ in ("atmosphere","entireAtmosphere","atmosphereSingleLayer"):return "cloud",1,0
+    if typ=="heightAboveGround" and lev==10 and s in ("10u","u","u10"):return "u10",1,0
+    if typ=="heightAboveGround" and lev==10 and s in ("10v","v","v10"):return "v10",1,0
     if s in ("gust","10fg") and typ in ("surface","heightAboveGround"):return "gust",3.6,0
     if s in ("tp","apcp") and typ=="surface":
         try:
@@ -68,6 +70,9 @@ def decode(blob):
                 if name=="rain" and str(codes_get(g,"units"))=="m":scale=1000
                 fields[name]=(lats,lons,val*scale+offset)
             finally:codes_release(g)
+    if "u10" in fields and "v10" in fields:
+        a,b=fields["u10"],fields["v10"]
+        if np.array_equal(a[0],b[0]) and np.array_equal(a[1],b[1]):fields["wind"]=(a[0],a[1],np.hypot(a[2],b[2])*3.6)
     return fields
 
 def crop(triple,b):
@@ -127,8 +132,8 @@ def main():
     for zone,row in data.items():
         if zone=="atlantic":
             for k in FIELDS:
-                if k=="t500":continue
-                keys=["z500","pressure","t500"] if k=="z500" else [k]
+                if k in ("t500","u10","v10"):continue
+                keys=["z500","pressure","t500"] if k=="z500" else ["wind","u10","v10"] if k=="wind" else [k]
                 leads=[i for i in range(len(row["times"])) if all(row["fields"][p][i] is not None for p in keys)]
                 if not leads:continue
                 obj={"run":row["run"],"grid":row["grid"],"resolution":.25,"times":[row["times"][i] for i in leads],"fields":{p:[row["fields"][p][i] for i in leads] for p in keys}}
