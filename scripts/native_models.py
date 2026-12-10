@@ -9,7 +9,7 @@ S=requests.Session()
 S.headers["User-Agent"]="MeteoAtlas/2.1 github.com/Geounice/meteo-atlas"
 FIELDS=("z500","t500","t850","t2","pressure","cloud","gust","rain","lowcloud","midcloud","highcloud","liquid","snowwe","cape","surfacepressure","wind")
 MODEL={
- "arpege":(.1,["europe","france"],["donnees-modele-arpege-resolution-0-1deg","paquets-arpege-resolution-0-1deg"],"arpege__01",["SP1","IP1"]),
+ "arpege":(.1,["europe","france"],["donnees-modele-arpege-resolution-0-1deg","paquets-arpege-resolution-0-1deg"],"arpege__01",["SP1","SP2","IP1"]),
  "arome":(.025,["nice"],["donnees-arome-resolution-0-025deg","paquets-arome-resolution-0-025deg"],"arome__0025",["SP1","SP2","IP1"]),
  "hd":(.01,["nice"],["donnees-arome-resolution-0-01deg","paquets-arome-resolution-0-01deg"],"arome__001",["SP1","SP2"]),
  "ifs":(.1,["europe","france"],[],None,[])
@@ -59,7 +59,7 @@ class Decoder:
             if len(ix)!=nx*ny:raise ValueError(f"{zone}: incomplete crop ({len(ix)} != {nx*ny})")
             ix=ix[np.lexsort((lon[ix],-lat[ix]))]
             if not np.array_equal(lat[ix],np.repeat(np.arange(north,south-1,-1),nx)) or not np.array_equal(lon[ix],np.tile(np.arange(west,east+1),ny)):raise ValueError("Invalid rectangular native grid")
-            grid={"b":[round(i*self.res,6) for i in [south,west,north,east]],"nx":nx,"ny":ny}
+            grid={"b":[round(float(i*self.res),6) for i in [south,west,north,east]],"nx":int(nx),"ny":int(ny)}
             if zone in self.grids and self.grids[zone]!=grid:raise ValueError("Inconsistent grids")
             self.grids[zone]=grid;result[zone]=ix
         self.indices[signature]=result;return result
@@ -143,7 +143,8 @@ def french(model):
         if not dt.timedelta(0)<=now-run<=dt.timedelta(hours=24):continue
         # First deployment 0-24h at 3h; use only runs with core packages.
         steps=list(range(0,25,3))
-        if not all(any(p==pack and start<=h<=end for p,start,end in files) for pack in packs for h in steps):continue
+        required=["SP1","IP1"] if model=="arpege" else ["SP1"]
+        if not all(any(p==pack and start<=h<=end for p,start,end in files) for pack in required for h in steps):continue
         decoder=Decoder(model,run,steps)
         for (pack,start,end),url in sorted(files.items()):
             if pack not in packs or not any(start<=h<=end for h in steps):continue
