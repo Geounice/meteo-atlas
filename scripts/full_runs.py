@@ -12,20 +12,22 @@ OUT=pathlib.Path("output")
 NULL=-2147483648
 def previous(model,cycle):
     try:
-        r=requests.get(f"{ROOT}/runs-{model}-{cycle:02d}/manifest.json",timeout=15)
+        r=requests.get(f"{ROOT}/runs-{model}-{cycle}/manifest.json",timeout=15)
         if r.ok:return r.json()
     except Exception:pass
     return {}
 def plan(model,cycle):
-    if model=="gfs":return list(range(121))+list(range(123,385,3))
+    if model=="gfs":return list(range(0,121,3))+list(range(126,385,6))
     if model=="ifs":return list(range(0,145,3))+list(range(150,361,6)) if cycle in (0,12) else list(range(0,91,3))
-    if model=="arpege":return list(range(49))+list(range(51,103,3))
+    if model=="arpege":return list(range(103))
     return list(range(52))
 def candidates(cycle):
     now=dt.datetime.now(UTC)
+    hours={"auto":(0,6,12,18),"long":(0,12),"short":(6,18)}[cycle]
     for lag in range(3):
-        run=(now-dt.timedelta(days=lag)).replace(hour=cycle,minute=0,second=0,microsecond=0)
-        if run<=now:yield run
+        for hour in reversed(hours):
+            run=(now-dt.timedelta(days=lag)).replace(hour=hour,minute=0,second=0,microsecond=0)
+            if run<=now:yield run
 class Publisher:
     def __init__(self,model,run,target):
         self.model=model;self.run=run;self.target=target
@@ -56,7 +58,13 @@ class Publisher:
             for k,entry in z["fields"].items():
                 entry["leads"].sort(key=lambda x:x["h"])
             if not all(len(z["fields"].get(k,{}).get("leads",[]))>=3 for k in core):raise ValueError(f"{zone}: missing core")
-        if not self.manifest["zones"]:raise ValueError("No valid data")
+        expected={"nice"} if self.model in ("arome","hd") else {"europe","france"}
+        if set(self.manifest["zones"])!=expected:raise ValueError("Incomplete zones")
+        if self.model in ("gfs","ifs"):
+            for z in self.manifest["zones"].values():
+                for k in core:
+                    hs={x["h"] for x in z["fields"][k]["leads"]}
+                    if self.target not in hs or len(hs)<.8*len(plan(self.model,self.run.hour)):raise ValueError("Incomplete long horizon")
         # Never replace a complete run with a partial retry of that same run.
         if old.get("run")==self.manifest["run"]:
             for zone,z in old.get("zones",{}).items():
@@ -100,14 +108,16 @@ def fields_from_decoder(dec,pub):
                         start=direct[-1];duration=h-start;v=series[start,h]
                 if v is not None and not np.any(v < -.05):pub.add(zone,k,grid,h,{k:np.maximum(v,0)},duration)
 def french(model,cycle,old):
-    steps=plan(model,cycle);groups=nm.resources(model)
+    steps=plan(model,0);groups=nm.resources(model)
     packs=nm.MODEL[model][4];required=["SP1","IP1"] if model=="arpege" else ["SP1"]
     for stamp,files in sorted(groups.items(),reverse=True):
         run=dt.datetime.fromisoformat(stamp.replace("Z","+00:00"))
-        if run.hour!=cycle or not dt.timedelta(0)<=dt.datetime.now(UTC)-run<=dt.timedelta(hours=48):continue
-        if ready(old,run,steps):return
+        if not dt.timedelta(0)<=dt.datetime.now(UTC)-run<=dt.timedelta(hours=48):continue
+        if old.get("run",0)>int(run.timestamp()):return
         avail=[h for h in steps if all(any(p==pack and start<=h<=end for p,start,end in files) for pack in required)]
         if len(avail)<3:continue
+        signature=";".join(f"{p}:{a}:{b}" for p,a,b in sorted(files) if p in packs)
+        if old.get("run")==int(run.timestamp()) and old.get("package_signature")==signature:return
         # A partial new cycle is usable; subsequent schedules fill the remaining leads.
         dec=nm.Decoder(model,run,avail)
         for (pack,start,end),url in sorted(files.items()):
@@ -124,20 +134,20 @@ def french(model,cycle,old):
             except Exception as e:
                 if pack in required:raise
                 print("Optional package failed",pack,e,flush=True)
-        pub=Publisher(model,run,steps[-1]);fields_from_decoder(dec,pub);pub.finish(old);return
+        pub=Publisher(model,run,steps[-1]);pub.manifest["package_signature"]=signature;fields_from_decoder(dec,pub);pub.finish(old);return
     print("No public package for cycle",model,cycle,flush=True)
 def ifs(cycle,old):
     from ecmwf.opendata import Client
     client=Client(source="ecmwf",model="ifs",resol="0p1")
-    steps=plan("ifs",cycle)
     # Require the final forecast file to exist before fetching the expensive full run.
     run=None
     for cand in candidates(cycle):
+        steps=plan("ifs",cand.hour)
         if ready(old,cand,steps):return
         try:
             with tempfile.TemporaryDirectory() as td:
                 p=pathlib.Path(td)/"probe.grib2"
-                client.retrieve(date=cand.strftime("%Y%m%d"),time=cycle,type="fc",step=steps[-1],levtype="sfc",param="msl",target=str(p))
+                client.retrieve(date=cand.strftime("%Y%m%d"),time=cand.hour,type="fc",step=steps[-1],levtype="sfc",param="msl",target=str(p))
             run=cand;break
         except Exception as e:print("Run not complete",cand,e,flush=True)
     if run is None:return
@@ -147,7 +157,7 @@ def ifs(cycle,old):
             batch=steps[i:i+6]
             for lev,params,levels in [("pl",["gh","t"],[500,850]),("sfc",["2t","msl","tcc","tp","10u","10v"],None),("sfc",["10fg"],None),("sfc",["mucape"],None)]:
                 p=pathlib.Path(td)/"fields.grib2"
-                req=dict(date=run.strftime("%Y%m%d"),time=cycle,type="fc",step=batch,levtype=lev,param=params,target=str(p))
+                req=dict(date=run.strftime("%Y%m%d"),time=run.hour,type="fc",step=batch,levtype=lev,param=params,target=str(p))
                 if levels:req["levelist"]=levels
                 try:
                     client.retrieve(**req)
@@ -198,7 +208,7 @@ def selftest():
         print("Codec and horizons OK")
 if __name__=="__main__":
     if sys.argv[1]=="test":selftest();sys.exit()
-    model=sys.argv[1];cycle=int(sys.argv[2]);old=previous(model,cycle)
+    model=sys.argv[1];cycle=sys.argv[2];old=previous(model,cycle)
     if model=="gfs":gfs_run(cycle,old)
     elif model=="ifs":ifs(cycle,old)
     else:french(model,cycle,old)
