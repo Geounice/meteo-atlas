@@ -9,7 +9,7 @@ import requests
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
 
 UTC=dt.timezone.utc
-ZONES={"europe":[36,-16,61,29],"france":[40.5,-6.5,52,10.5],"nice":[43.3,6.35,44.55,8.05]}
+ZONES={"europe":[36,-16,61,29],"france":[40,-7,53,13],"nice":[43.3,6.35,44.55,8.05]}
 FIELDS=("z500","pressure","t500","t850","t2","cloud","gust","rain")
 STEPS=list(range(0,97,3))
 URL="https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl"
