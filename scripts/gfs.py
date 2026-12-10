@@ -10,11 +10,11 @@ from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_
 
 UTC=dt.timezone.utc
 ZONES={"europe":[36,-16,61,29],"france":[40.5,-6.5,52,10.5],"nice":[43.3,6.35,44.55,8.05]}
-FIELDS=("z500","pressure","t850","t2","cloud","gust","rain")
-STEPS=list(range(0,97,6))
+FIELDS=("z500","pressure","t500","t850","t2","cloud","gust","rain")
+STEPS=list(range(0,97,3))
 URL="https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl"
 SESSION=requests.Session()
-SESSION.headers["User-Agent"]="MeteoAtlas/1.3 (personal weather visualization; github.com/Geounice/meteo-atlas)"
+SESSION.headers["User-Agent"]="MeteoAtlas/1.6 (personal weather visualization; github.com/Geounice/meteo-atlas)"
 
 def download(run,hour):
     params={"file":f"gfs.t{run:%H}z.pgrb2.0p25.f{hour:03d}","dir":f"/gfs.{run:%Y%m%d}/{run:%H}/atmos","subregion":"","leftlon":-17,"rightlon":30,"toplat":62,"bottomlat":35}
@@ -33,6 +33,7 @@ def key(g):
     typ=codes_get(g,"typeOfLevel")
     lev=codes_get(g,"level")
     if s in ("gh","hgt") and typ=="isobaricInhPa" and lev==500:return "z500",1,0
+    if s in ("t","tmp") and typ=="isobaricInhPa" and lev==500:return "t500",1,-273.15
     if s in ("t","tmp") and typ=="isobaricInhPa" and lev==850:return "t850",1,-273.15
     if s in ("2t","t","tmp") and typ=="heightAboveGround" and lev==2:return "t2",1,-273.15
     if s in ("prmsl","msl") and typ=="meanSea":return "pressure",.01,0
@@ -90,7 +91,7 @@ def main():
         run=latest-dt.timedelta(hours=lag)
         try:
             first=decode(download(run,0))
-            if not all(k in first for k in ("z500","pressure","t850","t2")):raise ValueError("missing core variables: "+str(first.keys()))
+            if not all(k in first for k in ("z500","pressure","t500","t850","t2")):raise ValueError("missing core variables: "+str(first.keys()))
             break
         except Exception as exc:
             print("Run",run,exc,flush=True)
@@ -102,7 +103,7 @@ def main():
                 time.sleep(11)
                 decoded=decode(download(run,hour))
             else:decoded=first
-            if not all(k in decoded for k in ("z500","pressure","t850","t2")):raise ValueError("missing core fields")
+            if not all(k in decoded for k in ("z500","pressure","t500","t850","t2")):raise ValueError("missing core fields")
             tmp={}
             for zone,b in ZONES.items():
                 grid,_=crop(decoded["z500"],b)
@@ -120,7 +121,7 @@ def main():
                 for k,v in result.items():row["fields"][k].append(v)
             print("GFS",run,hour,list(decoded),flush=True)
         except Exception as exc:print("Missing lead",hour,exc,flush=True)
-    if len(data["europe"]["times"])<9:raise RuntimeError("Too few valid forecast steps; preserve previous publication")
+    if len(data["europe"]["times"])<17:raise RuntimeError("Too few valid forecast steps; preserve previous publication")
     out=pathlib.Path("output");out.mkdir(exist_ok=True)
     for zone,row in data.items():
         (out/f"gfs-{zone}.json").write_text(json.dumps(row,separators=(",",":"),allow_nan=False))
