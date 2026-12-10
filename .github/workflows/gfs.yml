@@ -1,0 +1,33 @@
+name: Actualiser les GRIB2 GFS
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '35 5,11,17,23 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: gfs-weather-data
+  cancel-in-progress: false
+jobs:
+  gfs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy requests eccodes
+      - run: python scripts/gfs.py
+      - name: Publier seulement les données actualisées
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd output
+          git init -b weather-data
+          git config user.name "Meteo Atlas Bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gfs-*.json
+          git commit -m "Actualiser les grilles GFS"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin weather-data
