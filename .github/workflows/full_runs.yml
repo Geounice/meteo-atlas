@@ -1,0 +1,56 @@
+name: Horizons complets - runs automatiques
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/full_runs.py
+      - .github/workflows/full_runs.yml
+  schedule:
+    - cron: '45 3,9,15,21 * * *'
+permissions:
+  contents: write
+jobs:
+  forecast:
+    name: ${{ matrix.model }} ${{ matrix.cycle }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {model: gfs, cycle: auto}
+          - {model: ifs, cycle: short}
+          - {model: ifs, cycle: long}
+          - {model: arpege, cycle: auto}
+          - {model: arome, cycle: auto}
+          - {model: hd, cycle: auto}
+    concurrency:
+      group: full-${{ matrix.model }}-${{ matrix.cycle }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy requests eccodes ecmwf-opendata
+      - run: python -m py_compile scripts/full_runs.py && python scripts/full_runs.py test
+      - run: python scripts/full_runs.py "${{ matrix.model }}" "${{ matrix.cycle }}"
+      - name: Publish only a validated run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODEL: ${{ matrix.model }}
+          CYCLE: ${{ matrix.cycle }}
+        run: |
+          if [ ! -f output/manifest.json ]; then echo "No newer valid run"; exit 0; fi
+          cd output
+          du -sh .
+          test -z "$(find . -type f -size +95M -print -quit)"
+          BRANCH="runs-$MODEL-$CYCLE"
+          git init -b "$BRANCH"
+          git config user.name "Meteo Atlas Bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config core.compression 0
+          git add -- .
+          git commit -qm "Publish $MODEL $CYCLE UTC"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin "$BRANCH"
