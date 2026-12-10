@@ -1,0 +1,37 @@
+name: Actualiser AROME HD Nice
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/arome.py'
+      - '.github/workflows/arome.yml'
+  schedule:
+    - cron: '35 2,8,14,20 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: arome-hd-data
+  cancel-in-progress: false
+jobs:
+  arome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy requests eccodes
+      - run: python scripts/arome.py
+      - name: Publier AROME sur une branche dédiée
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd output
+          git init -b weather-arome
+          git config user.name "Meteo Atlas Bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add hd-nice.json
+          git commit -m "Actualiser AROME HD Nice"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin weather-arome
