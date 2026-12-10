@@ -1,6 +1,7 @@
 """Download regional GFS GRIB2, retain the original 0.25 degree grid."""
 import datetime as dt
 import json
+import gzip
 import pathlib
 import tempfile
 import time
@@ -9,7 +10,7 @@ import requests
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
 
 UTC=dt.timezone.utc
-ZONES={"europe":[36,-16,61,29],"france":[40,-7,53,13],"nice":[43.3,6.35,44.55,8.05]}
+ZONES={"europe":[36,-16,61,29],"atlantic":[28,-65,72,48],"france":[40,-7,53,13],"nice":[43.3,6.35,44.55,8.05]}
 FIELDS=("z500","pressure","t500","t850","t2","cloud","gust","rain")
 STEPS=list(range(0,97,3))
 URL="https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl"
@@ -17,7 +18,7 @@ SESSION=requests.Session()
 SESSION.headers["User-Agent"]="MeteoAtlas/1.6 (personal weather visualization; github.com/Geounice/meteo-atlas)"
 
 def download(run,hour):
-    params={"file":f"gfs.t{run:%H}z.pgrb2.0p25.f{hour:03d}","dir":f"/gfs.{run:%Y%m%d}/{run:%H}/atmos","subregion":"","leftlon":-17,"rightlon":30,"toplat":62,"bottomlat":35}
+    params={"file":f"gfs.t{run:%H}z.pgrb2.0p25.f{hour:03d}","dir":f"/gfs.{run:%Y%m%d}/{run:%H}/atmos","subregion":"","leftlon":-66,"rightlon":49,"toplat":73,"bottomlat":27}
     for v in ("HGT","TMP","PRMSL","TCDC","GUST","APCP"):
         params["var_"+v]="on"
     for v in ("500_mb","850_mb","2_m_above_ground","mean_sea_level","entire_atmosphere","surface"):
@@ -124,6 +125,16 @@ def main():
     if len(data["europe"]["times"])<17:raise RuntimeError("Too few valid forecast steps; preserve previous publication")
     out=pathlib.Path("output");out.mkdir(exist_ok=True)
     for zone,row in data.items():
-        (out/f"gfs-{zone}.json").write_text(json.dumps(row,separators=(",",":"),allow_nan=False))
+        if zone=="atlantic":
+            for k in FIELDS:
+                if k=="t500":continue
+                keys=["z500","pressure","t500"] if k=="z500" else [k]
+                leads=[i for i in range(len(row["times"])) if all(row["fields"][p][i] is not None for p in keys)]
+                if not leads:continue
+                obj={"run":row["run"],"grid":row["grid"],"resolution":.25,"times":[row["times"][i] for i in leads],"fields":{p:[row["fields"][p][i] for i in leads] for p in keys}}
+                if k=="rain":obj["accumulation_hours"]=6
+                with gzip.open(out/f"gfs-atlantic-{k}.json.gz","wt",compresslevel=5) as f:json.dump(obj,f,separators=(",",":"),allow_nan=False)
+        else:
+            (out/f"gfs-{zone}.json").write_text(json.dumps(row,separators=(",",":"),allow_nan=False))
 
 if __name__=="__main__":main()
