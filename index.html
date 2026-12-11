@@ -89,7 +89,7 @@ button.daily-row:last-child{border-bottom:0}button.daily-row:active{background:v
 .day-read{min-height:36px;padding:4px 0 10px;font-variant-numeric:tabular-nums;color:var(--text)}
 #dayRiskRead{color:var(--accent)}
 </style></head>
-<body><main><header><div><h1>Météo <span>Atlas</span></h1><small>Analyse synoptique & régionale · V3.6</small></div><div class="head-actions"><button id="refresh" title="Recharger les prévisions" aria-label="Actualiser les prévisions">↻</button><button id="infoOpen" title="Sources et informations" aria-label="Sources et informations">ⓘ</button></div></header>
+<body><main><header><div><h1>Météo <span>Atlas</span></h1><small>Analyse synoptique & régionale · V3.7</small></div><div class="head-actions"><button id="refresh" title="Recharger les prévisions" aria-label="Actualiser les prévisions">↻</button><button id="infoOpen" title="Sources et informations" aria-label="Sources et informations">ⓘ</button></div></header>
 <nav class="segments" aria-label="Zone"><button data-zone="europe">Europe</button><button data-zone="france" class="active">France</button><button data-zone="nice">Nice · 06</button></nav>
 <div class="controls"><div><label for="model">MODÈLE</label><select id="model"></select></div><div><label for="field">PARAMÈTRE</label><select id="field"></select></div></div>
 <section class="panel"><div class="maphead"><div><strong id="maptitle">Géopotentiel 500 hPa</strong><small id="modelnote">Prévisions numériques</small></div><small id="gridstep" style="text-align:right;max-width:125px">Échelle fixe</small></div><div class="maptools"><label><input id="showCities" type="checkbox" checked> Villes</label><label><input id="showDepartments" type="checkbox" checked> Départements</label></div><div id="localtools" hidden><label><input id="showCommunes" type="checkbox" checked> Communes</label><div class="zoomtools"><button id="zoomOut" aria-label="Dézoomer">−</button><button id="zoomHome" aria-label="Cadrage initial">1×</button><button id="zoomIn" aria-label="Zoomer">+</button></div><select id="communeSelect" aria-label="Centrer sur une commune"><option value="">Aller à une commune…</option></select></div><div class="mapwrap"><div id="map" aria-label="Carte météo à cadrage fixe"><canvas id="localBackdrop" aria-hidden="true" hidden></canvas><canvas id="weatherCanvas" role="img" aria-label="Carte météorologique"></canvas><canvas id="geoCanvas" aria-hidden="true"></canvas><div id="mapcredit">Natural Earth</div><div id="mapread" hidden></div></div><div class="mapstamp" id="mapstamp" aria-hidden="true"></div><div id="status" role="status" aria-live="polite">Initialisation…</div></div><div class="legend"><small id="legendtitle"></small><div class="bar" id="bar"></div><div class="ticks" id="ticks"></div></div><div class="time compact-time"><input id="hour" aria-label="Échéance de prévision" type="range" min="0" max="0" value="0" disabled><div class="play"><button id="prev" aria-label="Échéance précédente" disabled>−</button><button id="play" disabled>▶ Animer</button><button id="next" aria-label="Échéance suivante" disabled>+</button></div></div></section>
@@ -99,9 +99,9 @@ button.daily-row:last-child{border-bottom:0}button.daily-row:active{background:v
 <div id="localWxStatus" role="status" aria-live="polite"></div>
 <section class="glass daily-panel"><div class="forecast-heading">Prévisions à 10 jours</div><div id="localDaily"></div></section>
 <section class="glass hourly-panel" id="localHourlyPanel" hidden><div class="forecast-heading"><span>PRÉVISIONS HEURE PAR HEURE</span><div class="wx-tabs" aria-label="Paramètre horaire"><button data-local-hour="weather" class="active" aria-label="Temps et température"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button><button data-local-hour="rain" aria-label="Précipitations"> <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3C9 8 5 12 5 16a7 7 0 0 0 14 0c0-4-4-8-7-13Z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button><button data-local-hour="wind" aria-label="Vent"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 8h13a3 3 0 1 0-3-3M3 12h17M3 16h10a3 3 0 1 1-3 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button></div></div><div id="localHourly" class="hourly-scroll"></div></section>
-<p class="local-source">Prévisions locales : <a href="https://open-meteo.com/">Open-Meteo</a> · AROME prioritaire si disponible, relais automatique · indépendantes du modèle de la carte. Probabilité issue des ensembles.</p>
+<p class="local-source">Prévisions locales : ECMWF ensemble Europe 9 km via <a href="https://open-meteo.com/">Open-Meteo</a> · un seul modèle, données horaires du fournisseur (interpolées à longue échéance). Run exact non communiqué par cette API.</p>
 </section>
-<dialog id="dayDialog" aria-labelledby="dayTitle"><div class="day-head"><button id="dayClose" aria-label="Fermer">×</button><strong id="dayTitle">Conditions météo</strong><span></span></div><div class="day-body"><div id="dayTabs" class="day-tabs" aria-label="Jour"></div><h2 id="dayDate"></h2><label for="dayMetric">Paramètre</label><select id="dayMetric"><option value="temperature_2m">Conditions météo</option><option value="uv_index">Indice UV</option><option value="wind_speed_10m">Vent</option><option value="precipitation">Précipitations</option><option value="relative_humidity_2m">Humidité</option><option value="visibility">Visibilité</option><option value="pressure_msl">Pression</option></select><div id="daySummary" class="day-summary"></div><div id="daySymbols" class="day-symbols"></div><div id="dayGraph" class="day-interactive" tabindex="0" role="slider" aria-label="Heure du graphique" aria-valuemin="0" aria-valuemax="23" aria-valuenow="12"></div><div id="dayRead" class="day-read"></div><div id="dayFeel" class="segments"><button id="dayActual" class="active">Réelle</button><button id="dayApparent">Ressentie</button></div><small id="daySource" class="day-source"></small><h3>Risque de précipitations</h3><div id="dayRiskText" class="muted"></div><div id="dayRisk" class="day-interactive" tabindex="0" role="slider" aria-label="Heure du risque de précipitations" aria-valuemin="0" aria-valuemax="23" aria-valuenow="12"></div><div id="dayRiskRead" class="day-read"></div><small id="dayRiskSource" class="day-source"></small><p class="note">Probabilités issues des modèles d'ensemble via Open-Meteo. Une quantité prévue de 0 mm peut coexister avec une probabilité de pluie non nulle. Les données horaires peuvent être interpolées au-delà de la portée des modèles régionaux.</p></div></dialog>
+<dialog id="dayDialog" aria-labelledby="dayTitle"><div class="day-head"><button id="dayClose" aria-label="Fermer">×</button><strong id="dayTitle">Conditions météo</strong><span></span></div><div class="day-body"><div id="dayTabs" class="day-tabs" aria-label="Jour"></div><h2 id="dayDate"></h2><label for="dayMetric">Paramètre</label><select id="dayMetric"><option value="temperature_2m">Conditions météo</option><option value="uv_index">Indice UV</option><option value="wind_speed_10m">Vent</option><option value="precipitation">Précipitations</option><option value="relative_humidity_2m">Humidité</option><option value="visibility">Visibilité</option><option value="pressure_msl">Pression</option></select><div id="daySummary" class="day-summary"></div><div id="daySymbols" class="day-symbols"></div><div id="dayGraph" class="day-interactive" tabindex="0" role="slider" aria-label="Heure du graphique" aria-valuemin="0" aria-valuemax="23" aria-valuenow="12"></div><div id="dayRead" class="day-read"></div><div id="dayFeel" class="segments"><button id="dayActual" class="active">Réelle</button><button id="dayApparent">Ressentie</button></div><small id="daySource" class="day-source"></small><h3>Risque de précipitations</h3><div id="dayRiskText" class="muted"></div><div id="dayRisk" class="day-interactive" tabindex="0" role="slider" aria-label="Heure du risque de précipitations" aria-valuemin="0" aria-valuemax="23" aria-valuenow="12"></div><div id="dayRiskRead" class="day-read"></div><small id="dayRiskSource" class="day-source"></small><p class="note">Quantités et probabilités issues des mêmes membres ECMWF. Les quantités représentent la moyenne de tous les scénarios. Le risque représente la proportion dépassant 0,1 mm pendant l'heure. Les échéances lointaines peuvent être interpolées.</p></div></dialog>
 <dialog id="infoDialog" aria-labelledby="infoTitle"><div class="infohead"><strong id="infoTitle">Sources et informations</strong><button id="infoClose" aria-label="Fermer les informations">Fermer</button></div><div class="infobody"><p id="techStatus" class="muted" role="status">Initialisation…</p><div class="timehead"><div><strong id="valid">—</strong><small id="offset">Heure de validité · Paris</small></div><small id="utc">UTC</small></div><div class="details"><div class="stat"><small>Minimum</small><strong id="min">—</strong></div><div class="stat"><small>Maximum</small><strong id="max">—</strong></div><div class="stat"><small>Points grille</small><strong id="count">—</strong></div></div>
 <p class="note">Cartes de prévision personnelles. Les données natives sont privilégiées lorsqu'elles sont disponibles ; sinon, interpolation d'une grille échantillonnée via Open-Meteo. Les modèles ARPEGE, IFS, AROME et AROME HD utilisent les grilles publiques GRIB2 quand les champs ont été validés et publiés ; le secours API est explicitement signalé. Les grilles régulières publiques ne sont pas nécessairement les grilles de calcul internes. Le vent moyen à 10 m affiche les lignes de courant uniquement si les composantes U/V réelles sont publiées. Les cumuls précipitations indiquent leur durée réelle ; la neige en équivalent eau est en mm, pas en cm. Les classes Z500 sont espacées de 4 dam ; isobares de 1 hPa sur France/Nice, de 5 hPa sur Europe. Isothermes 500 hPa de 5 °C sur France/Nice. Le cadrage Europe est adapté au domaine GRIB publié (Atlantique jusqu’à 65° O pour GFS/IFS, 32° O pour ARPEGE). Si T500 est absent, les isothermes ne sont pas tracées. Les cumuls GFS de pluie restent à 6 h. Projection France : Lambert conique conforme sphérique (44°/49° N, méridien 3° E). Europe et Nice : Mercator. Les champs synoptiques utilisent une interpolation bicubique bornée aux extrema locaux ; le rendu n'augmente pas la résolution des données. Europe et France gardent un cadrage fixe. Nice : zoom cartographique de 1× à 8×, déplacement limité au domaine des données. Le zoom ne change pas la maille GRIB. Communes françaises : API Découpage administratif (API Geo / IGN). La grille ne suit pas le relief fin. Les données Open-Meteo peuvent combiner des runs successifs ; leur heure initiale n'est pas fournie. Le GFS GRIB2 indique son run et H+échéance. Appuie sur la carte pour lire une valeur interpolée. Les valeurs 850 hPa sous le relief ne sont pas masquées.</p><p class="note">Données : <a href="https://open-meteo.com/">Open-Meteo</a> (Météo-France, ECMWF, NOAA), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Usage non commercial de l'API gratuite. Fond : Natural Earth, limites départementales IGN via <a href="https://github.com/gregoiredavid/france-geojson">France GeoJSON</a>. GFS : NOAA NOMADS. IFS : <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF Open Data</a>, CC BY 4.0. ARPEGE / AROME : Météo-France, Licence Ouverte 2.0. AROME HD : <a href="https://www.data.gouv.fr/datasets/donnees-arome-resolution-0-01deg">Météo-France / data.gouv.fr</a> (Licence Ouverte 2.0). Aucune garantie opérationnelle.</p></div></dialog></main>
 <script>
@@ -441,64 +441,73 @@ function showLocalWeather(data,p){
  }
  $('localWxStatus').textContent='';$('localWxStatus').hidden=true;showLocalHourly()
 }
+// Local forecast: one ensemble response, one model, common precipitation members.
+const POINT_MODEL='ecmwf_ifs_europe_ensemble',POINT_SOURCE='ECMWF IFS ensemble Europe · 9 km';
+const POINT_VARS=['temperature_2m','apparent_temperature','weather_code','precipitation','wind_speed_10m','wind_gusts_10m','relative_humidity_2m','visibility','pressure_msl','uv_index','is_day','cloud_cover'];
+function memberSeries(h,k){return Object.keys(h).filter(n=>(n===k||n.startsWith(k+'_member')&&/^\d+$/.test(n.slice((k+'_member').length)))&&Array.isArray(h[n])).map(n=>h[n])}
+function average(a){return a.length?a.reduce((s,x)=>s+x,0)/a.length:null}
+function modeCode(a){if(!a.length)return null;let counts=new Map();for(let x of a)counts.set(x,(counts.get(x)||0)+1);return [...counts].sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0][0]}
+function pointDaylight(t,p){
+ let d=new Date(t.slice(0,10)+'T12:00Z'),n=Math.floor((d-Date.UTC(d.getUTCFullYear(),0,1))/86400000)+1,dec=23.44*Math.PI/180*Math.sin(2*Math.PI*(284+n)/365),lat=p.lat*Math.PI/180;
+ let half=Math.acos(Math.max(-1,Math.min(1,-Math.tan(lat)*Math.tan(dec))))*12/Math.PI;
+ let zoneHour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',hour:'2-digit',hourCycle:'h23'}).format(d)),solarNoon=12+(zoneHour-12)-p.lon/15;
+ let hour=Number(t.slice(11,13))+Number(t.slice(14,16))/60;
+ return hour>=solarNoon-half&&hour<solarNoon+half?1:0
+}
+function buildPointForecast(raw,p){
+ let h=raw?.hourly;if(!Array.isArray(h?.time)||!h.time.length)throw Error('Série horaire absente');
+ let groups=Object.fromEntries(POINT_VARS.map(k=>[k,memberSeries(h,k)])),prec=groups.precipitation;
+ if(prec.length<41||groups.temperature_2m.length<41)throw Error('Ensemble incomplet');
+ let dates=[...new Set(h.time.map(t=>t.slice(0,10)))].slice(0,10),times=h.time.filter(t=>dates.includes(t.slice(0,10))),index=new Map(h.time.map((t,i)=>[t,i])),hourly={time:times,precipitation_probability:[]},counts=[],sources=[];
+ for(let k of POINT_VARS)hourly[k]=[];
+ // Amounts provided by API refer to the preceding hour; display at the
+ // beginning of that interval, together with the probability of that interval.
+ let intervalIx=[];
+ for(let t of times){let j=index.get(t),end=j+1<h.time.length?j+1:-1;intervalIx.push(end);
+  let v=prec.map(a=>a[end]).filter(x=>Number.isFinite(x)&&x>=0),valid=v.length>=41;
+  hourly.precipitation.push(valid?average(v):null);
+  hourly.precipitation_probability.push(valid?Math.round(v.filter(x=>x>.1).length/v.length*100):null);
+  counts.push(valid?v.length:null);sources.push(valid?POINT_SOURCE:null);
+  for(let k of POINT_VARS){if(k==='precipitation')continue;let vals=groups[k].map(a=>a[j]).filter(Number.isFinite);
+   let val=k==='weather_code'||k==='is_day'?modeCode(vals):vals.length>=41?average(vals):null;
+   if(k==='is_day'&&val===null)val=pointDaylight(t,p);
+   hourly[k].push(val);
+  }
+  let i=hourly.weather_code.length-1;
+  if(hourly.weather_code[i]===null&&Number.isFinite(hourly.cloud_cover[i])){let c=hourly.cloud_cover[i];hourly.weather_code[i]=c<15?0:c<40?1:c<80?2:3}
+ }
+ let daily={time:dates,temperature_2m_min:[],temperature_2m_max:[],weather_code:[],precipitation_probability_day:[],precipitation_probability_max:[]};
+ let daySources=[];
+ for(let date of dates){let ix=times.map((t,i)=>t.startsWith(date)?i:-1).filter(i=>i>=0),temps=ix.map(i=>hourly.temperature_2m[i]).filter(Number.isFinite),codes=ix.map(i=>hourly.weather_code[i]).filter(Number.isFinite),probs=ix.map(i=>hourly.precipitation_probability[i]).filter(Number.isFinite);
+  daily.temperature_2m_min.push(temps.length?Math.min(...temps):null);daily.temperature_2m_max.push(temps.length?Math.max(...temps):null);daily.weather_code.push(codes.length?Math.max(...codes):null);
+  let complete=ix.length>=23&&ix.length<=25?prec.filter(a=>ix.every(i=>Number.isFinite(a[intervalIx[i]])&&a[intervalIx[i]]>=0)):[];
+  let risk=complete.length>=41?Math.round(complete.filter(a=>ix.some(i=>a[intervalIx[i]]>.1)).length/complete.length*100):null;
+  daily.precipitation_probability_day.push(risk);daily.precipitation_probability_max.push(probs.length?Math.max(...probs):null);daySources.push(Number.isFinite(risk)?POINT_SOURCE:null);
+ }
+ if(!hourly.temperature_2m.some(Number.isFinite)||!hourly.precipitation_probability.some(Number.isFinite))throw Error('Température ou précipitations indisponibles');
+ let now=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).replace(' ','T');
+ let at=times.findIndex(t=>t>=now.slice(0,13)+':00');if(at<0)at=0;
+ let current={time:times[at],temperature_2m:hourly.temperature_2m[at],weather_code:hourly.weather_code[at],is_day:hourly.is_day[at]};
+ return {hourly,daily,current,elevation:raw.elevation,pointSource:POINT_SOURCE,riskMeta:{counts,hourSources:sources,daySources}};
+}
 async function loadLocalWeather(force=false){
  if(zone!=='nice')return;let p=localPlaces.get(localPlaceId)||localFavorites[0];if(localRequest)localRequest.abort();localRequest=new AbortController();let signal=localRequest.signal,cache=localForecastCache.get(p.id);
  $('localPlaceName').textContent=p.name;
  if(!force&&cache&&Date.now()-cache.at<15*60000){showLocalWeather(cache.data,p);return}
- localData=null;$('localNow').textContent='—';$('localAltitude').textContent='';$('localDaily').replaceChildren();$('localHourlyPanel').hidden=true;let status=$('localWxStatus');status.hidden=false;status.textContent='Chargement des prévisions…';
- let q=new URLSearchParams({latitude:String(p.lat),longitude:String(p.lon),current:'temperature_2m,weather_code,is_day',hourly:'temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,visibility,pressure_msl,uv_index',daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',forecast_days:'10',timezone:'Europe/Paris'});if(Number.isFinite(p.elevation))q.set('elevation',String(p.elevation));
- try{let resp=await fetch('https://api.open-meteo.com/v1/forecast?'+q,{signal});let data=await resp.json();if(!resp.ok||!data.daily?.time?.length||!Array.isArray(data.daily.temperature_2m_min)||!Array.isArray(data.daily.temperature_2m_max))throw Error('Prévisions indisponibles');if(signal.aborted||zone!=='nice')return;await Promise.all([overlayArome(data,p,signal),loadLocalEnsemble(data,p,signal)]);if(signal.aborted||zone!=='nice')return;localForecastCache.set(p.id,{data,at:Date.now()});while(localForecastCache.size>12)localForecastCache.delete(localForecastCache.keys().next().value);showLocalWeather(data,p)}
- catch(e){if(signal.aborted)return;if(cache){showLocalWeather(cache.data,p);status.hidden=false;status.textContent='Données précédentes · actualisation indisponible'}else status.textContent='Prévisions indisponibles · utilise Actualiser pour réessayer'}
-}
-// Calculate risks from explicit ensemble members.
-function ensembleRisk(base,raw,source,expected){
- let h=raw?.hourly;if(!Array.isArray(h?.time))return false;
- let keys=Object.keys(h).filter(k=>/^precipitation(?:_member\d+)?$/.test(k)&&Array.isArray(h[k]));
- if(keys.length<expected*.8)return false;
- let by=new Map(h.time.map((t,i)=>[t,i])),members=keys.map(k=>h[k]),minMembers=Math.ceil(expected*.8);
- let hourly=[],counts=[],means=[];
- for(let t of base.hourly.time){let j=by.get(t),v=members.map(a=>a[j]).filter(x=>Number.isFinite(x)&&x>=0);counts.push(v.length);hourly.push(v.length>=minMembers?Math.round(v.filter(x=>x>.1).length/v.length*100):null);means.push(v.length>=minMembers?v.reduce((a,b)=>a+b,0)/v.length:null)}
- let days=base.daily.time.map(date=>{
-  let next=new Date(date+'T12:00Z');next.setUTCDate(next.getUTCDate()+1);let end=next.toISOString().slice(0,10)+'T00:00';
-  let ix=h.time.map((t,j)=>t>date+'T00:00'&&t<=end?j:-1).filter(j=>j>=0);
-  if(ix.length<23||ix.length>25||!by.has(end))return null;
-  let complete=members.filter(a=>ix.every(j=>Number.isFinite(a[j])&&a[j]>=0));
-  return complete.length>=minMembers?Math.round(complete.filter(a=>ix.some(j=>a[j]>.1)).length/complete.length*100):null;
- });
- if(!hourly.some(Number.isFinite))return false;
- let meta=base.riskMeta;
- for(let i=0;i<hourly.length;i++)if(Number.isFinite(hourly[i])&&!meta.hourSources[i]){base.hourly.precipitation_probability[i]=hourly[i];base.hourly.ensemble_precipitation_mean[i]=means[i];meta.hourSources[i]=source;meta.counts[i]=counts[i]}
- for(let i=0;i<days.length;i++)if(Number.isFinite(days[i])&&!Number.isFinite(base.daily.precipitation_probability_day[i])){base.daily.precipitation_probability_day[i]=days[i];meta.daySources[i]=source}
- return true;
-}
-async function loadLocalEnsemble(base,p,signal){
- let h=base.hourly,d=base.daily,fallback=(h.precipitation_probability||[]).slice();
- h.precipitation_probability=h.time.map(()=>null);h.ensemble_precipitation_mean=h.time.map(()=>null);
- d.precipitation_probability_day=d.time.map(()=>null);
- base.riskMeta={hourSources:h.time.map(()=>null),counts:h.time.map(()=>null),daySources:d.time.map(()=>null)};
- for(let [model,source,n] of [['ecmwf_ifs_europe_ensemble','ECMWF IFS ensemble Europe (~9 km)',51],['ecmwf_ifs025_ensemble','ECMWF IFS ensemble (~25 km)',51]]){
-  if(h.precipitation_probability.every(Number.isFinite)&&d.precipitation_probability_day.every(Number.isFinite))break;
-  let q=new URLSearchParams({latitude:String(p.lat),longitude:String(p.lon),models:model,hourly:'precipitation',forecast_days:'11',timezone:'Europe/Paris'});
-  if(Number.isFinite(p.elevation))q.set('elevation',String(p.elevation));
-  try{let r=await fetch('https://ensemble-api.open-meteo.com/v1/ensemble?'+q,{signal});if(!r.ok)continue;let raw=await r.json();if(signal.aborted)return;ensembleRisk(base,raw,source,n)}
-  catch(e){if(signal.aborted)throw e}
- }
- for(let i=0;i<h.time.length;i++)if(!Number.isFinite(h.precipitation_probability[i])&&Number.isFinite(fallback[i])&&fallback[i]>=0&&fallback[i]<=100){h.precipitation_probability[i]=fallback[i];base.riskMeta.hourSources[i]='Open-Meteo · probabilité automatique de secours'}
- d.precipitation_probability_max=d.time.map(date=>{let v=h.time.map((t,i)=>t.startsWith(date)?h.precipitation_probability[i]:null).filter(Number.isFinite);return v.length?Math.max(...v):null});
-}
-const aromeVars=['temperature_2m','apparent_temperature','weather_code','is_day','precipitation','wind_speed_10m','wind_gusts_10m','relative_humidity_2m','pressure_msl'];
-function mergeArome(base,arome){
- let h=base.hourly,a=arome?.hourly;if(!h?.time||!a?.time)return base;
- let by=new Map(a.time.map((t,i)=>[t,i]));base.aromeSource={};
- for(let k of aromeVars){if(!Array.isArray(h[k])||!Array.isArray(a[k]))continue;let flags=new Array(h.time.length).fill(false);for(let i=0;i<h.time.length;i++){let j=by.get(h.time[i]),v=a[k][j];if(Number.isFinite(v)){h[k][i]=v;flags[i]=true}}base.aromeSource[k]=flags}
- if(arome.current&&base.current&&arome.current.time===base.current.time){for(let k of ['temperature_2m','weather_code','is_day'])if(Number.isFinite(arome.current[k]))base.current[k]=arome.current[k]}
- for(let i=0;i<base.daily.time.length;i++){let ix=h.time.map((t,j)=>t.startsWith(base.daily.time[i])?j:-1).filter(j=>j>=0),temps=ix.map(j=>h.temperature_2m?.[j]).filter(Number.isFinite),codes=ix.map(j=>h.weather_code?.[j]).filter(Number.isFinite);if(temps.length){base.daily.temperature_2m_min[i]=Math.min(...temps);base.daily.temperature_2m_max[i]=Math.max(...temps)}if(codes.length)base.daily.weather_code[i]=Math.max(...codes)}
- return base
-}
-async function overlayArome(base,p,signal){
- let q=new URLSearchParams({latitude:String(p.lat),longitude:String(p.lon),models:'meteofrance_arome_france',hourly:aromeVars.join(','),current:'temperature_2m,weather_code,is_day',forecast_days:'3',timezone:'Europe/Paris'});
- if(Number.isFinite(p.elevation))q.set('elevation',String(p.elevation));
- try{let r=await fetch('https://api.open-meteo.com/v1/meteofrance?'+q,{signal});if(!r.ok)return;let a=await r.json();if(!signal.aborted)mergeArome(base,a)}catch(e){if(signal.aborted)throw e}
+ localData=null;$('localNow').textContent='—';$('localAltitude').textContent='';$('localDaily').replaceChildren();$('localHourlyPanel').hidden=true;let status=$('localWxStatus');status.hidden=false;status.textContent='Chargement des prévisions ECMWF…';
+ try{
+  let data=null,lastError=null;
+  // Retry a smaller variable list only if the previous request fails entirely.
+  // Never combine responses or switch model.
+  for(let vars of [POINT_VARS,POINT_VARS.filter(k=>!['uv_index','visibility','is_day'].includes(k)),['temperature_2m','precipitation','cloud_cover','wind_speed_10m','pressure_msl']]){
+   let q=new URLSearchParams({latitude:String(p.lat),longitude:String(p.lon),models:POINT_MODEL,hourly:vars.join(','),forecast_days:'11',timezone:'Europe/Paris'});
+   if(Number.isFinite(p.elevation))q.set('elevation',String(p.elevation));
+   try{let resp=await fetch('https://ensemble-api.open-meteo.com/v1/ensemble?'+q,{signal});let raw=await resp.json();if(!resp.ok)throw Error(raw.reason||'HTTP '+resp.status);data=buildPointForecast(raw,p);break}
+   catch(e){if(signal.aborted)throw e;lastError=e}
+  }
+  if(!data)throw lastError||Error('Ensemble indisponible');if(signal.aborted||zone!=='nice')return;
+  localForecastCache.set(p.id,{data,at:Date.now()});while(localForecastCache.size>12)localForecastCache.delete(localForecastCache.keys().next().value);showLocalWeather(data,p)
+ }catch(e){if(signal.aborted)return;if(cache){showLocalWeather(cache.data,p);status.hidden=false;status.textContent='Données précédentes · actualisation indisponible'}else status.textContent='Ensemble ECMWF indisponible · actualiser pour réessayer'}
 }
 const dayMetrics={temperature_2m:{name:'Conditions météo',unit:'°C',step:5},apparent_temperature:{name:'Conditions météo',unit:'°C',step:5},uv_index:{name:'Indice UV',unit:'',step:2,zero:true},wind_speed_10m:{name:'Vent',unit:'km/h',step:10,zero:true},precipitation:{name:'Précipitations',unit:'mm',step:1,zero:true,bars:true},relative_humidity_2m:{name:'Humidité',unit:'%',step:20,zero:true,max:100},visibility:{name:'Visibilité',unit:'km',step:5,zero:true,factor:.001},pressure_msl:{name:'Pression',unit:'hPa',step:5},precipitation_probability:{name:'Risque de précipitations',unit:'%',step:20,zero:true,max:100}};
 let dayIndex=0,dayApparent=false,daySelectedHour=12,dayHourCount=24;
@@ -533,14 +542,13 @@ function renderDay(){
  let summary=key==='precipitation'?(finite.length===ix.length&&finite.length?dayNumber(finite.reduce((a,b)=>a+b,0),'mm',1):'Cumul incomplet'):key==='temperature_2m'||key==='apparent_temperature'?dayNumber(max,'°')+' / '+dayNumber(min,'°'):dayNumber(max,m.unit,1);
  $('daySummary').textContent=summary;$('daySymbols').innerHTML=key==='temperature_2m'||key==='apparent_temperature'?ix.filter((_,i)=>i%2===0).map(i=>wxIcon(h.weather_code?.[i],h.is_day?.[i]!==0)).join(''):'';
  let gust=key==='wind_speed_10m'?ix.map(i=>Number.isFinite(h.wind_gusts_10m?.[i])?h.wind_gusts_10m[i]:null):null;
- let ensembleValues=ix.map(i=>h.ensemble_precipitation_mean?.[i]??null),ensMean=key==='precipitation'&&ensembleValues.some(Number.isFinite)?ensembleValues:null;
- $('dayGraph').innerHTML=dayChart(vals,key,chosen,gust||ensMean);$('dayFeel').hidden=!['temperature_2m','apparent_temperature'].includes(key);$('dayActual').classList.toggle('active',!dayApparent);$('dayApparent').classList.toggle('active',dayApparent);
- let count=ix.filter(i=>localData.aromeSource?.[key]?.[i]).length;
- $('daySource').textContent=(key==='uv_index'||key==='visibility'?'Source : Open-Meteo · modèles automatiques':count===ix.length&&count>0?'Source : AROME 2,5 km via Open-Meteo':count>0?'Sources : AROME '+count+' h / '+ix.length+' h, relais automatique':'Source : Open-Meteo · modèles automatiques')+(gust?' · ligne grise : rafales':key==='precipitation'?' · barres : quantité déterministe'+(ensMean?' · ligne grise : moyenne ensemble':''):'');
+ if(gust&&!gust.some(Number.isFinite))gust=null;
+ $('dayGraph').innerHTML=dayChart(vals,key,chosen,gust);$('dayFeel').hidden=!['temperature_2m','apparent_temperature'].includes(key);$('dayActual').classList.toggle('active',!dayApparent);$('dayApparent').classList.toggle('active',dayApparent);
+ $('daySource').textContent='Source : '+localData.pointSource+(gust?' · ligne grise : rafales moyennes':key==='precipitation'?' · quantité moyenne de tous les membres pour chaque heure':' · '+(key==='temperature_2m'||key==='apparent_temperature'?'moyenne des membres':'prévision ensemble'));
  $('dayRead').textContent=(h.time[ix[chosen]]?.slice(11,16)||'—')+' · '+dayNumber(vals[chosen],m.unit, key==='precipitation'?2:key==='visibility'||key==='uv_index'?1:0)+(gust?' · rafales '+dayNumber(gust[chosen],'km/h'):'');
  let dailyRisk=d.precipitation_probability_day?.[dayIndex];$('dayRiskText').textContent=Number.isFinite(dailyRisk)?'Risque sur la journée : '+dayNumber(dailyRisk,'%')+(risk.length?' · maximum horaire : '+dayNumber(Math.max(...risk),'%'):''):risk.length?'Maximum horaire : '+dayNumber(Math.max(...risk),'%')+' · risque journalier indisponible':'Probabilité indisponible';$('dayRisk').innerHTML=dayChart(prob,'precipitation_probability',chosen);
  let hour=h.time[ix[chosen]]?.slice(11,16)||'—';
- let countMembers=localData.riskMeta?.counts?.[ix[chosen]],hourSource=localData.riskMeta?.hourSources?.[ix[chosen]],daySource=localData.riskMeta?.daySources?.[dayIndex];$('dayRiskRead').textContent=Number.isFinite(prob[chosen])?hour+' · '+dayNumber(prob[chosen],'%')+(Number.isFinite(countMembers)?' · '+countMembers+' scénarios':''):hour+' · risque indisponible';$('dayRiskSource').textContent=(hourSource?'Source horaire : '+hourSource+(Number.isFinite(countMembers)?' · seuil > 0,1 mm sur l’heure précédente. Pas horaire éventuellement interpolé.':' · calcul fourni par le service, sans détail des membres.'):'Aucune probabilité disponible à cette heure.')+(daySource?' Risque journalier : '+daySource+'.':' Aucun risque journalier calculé à partir des membres.');
+ let countMembers=localData.riskMeta?.counts?.[ix[chosen]],hourSource=localData.riskMeta?.hourSources?.[ix[chosen]],daySource=localData.riskMeta?.daySources?.[dayIndex];$('dayRiskRead').textContent=Number.isFinite(prob[chosen])?hour+' · '+dayNumber(prob[chosen],'%')+(Number.isFinite(countMembers)?' · '+countMembers+' scénarios':''):hour+' · risque indisponible';$('dayRiskSource').textContent=(hourSource?'Source horaire : '+hourSource+(Number.isFinite(countMembers)?' · seuil > 0,1 mm pendant l’heure qui commence. Pas horaire éventuellement interpolé.':' · calcul fourni par le service, sans détail des membres.'):'Aucune probabilité disponible à cette heure.')+(daySource?' Risque journalier : '+daySource+'.':' Aucun risque journalier calculé à partir des membres.');
  for(let id of ['dayGraph','dayRisk']){let el=$(id);el.setAttribute('aria-valuemax',String(Math.max(0,dayHourCount-1)));el.setAttribute('aria-valuenow',String(chosen));el.setAttribute('aria-valuetext',id==='dayGraph'?$('dayRead').textContent:$('dayRiskRead').textContent)}
 
 }
