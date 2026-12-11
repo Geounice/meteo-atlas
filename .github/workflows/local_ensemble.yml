@@ -1,0 +1,39 @@
+name: ECMWF - ensemble local run unique
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/local_ensemble.py
+      - .github/workflows/local_ensemble.yml
+  schedule:
+    - cron: '20 0,6,12,18 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: ifs-local-single-run
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy requests eccodes ecmwf-opendata
+      - run: python -m py_compile scripts/local_ensemble.py
+      - run: python scripts/local_ensemble.py
+      - name: Publish validated single run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f output/manifest.json ]; then echo "No newer validated run"; exit 0; fi
+          cd output
+          git init -b runs-ifs-local
+          git config user.name "Meteo Atlas Bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- .
+          git commit -qm "Publish single ECMWF ensemble run"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin runs-ifs-local
