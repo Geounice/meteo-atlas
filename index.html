@@ -89,7 +89,7 @@ button.daily-row:last-child{border-bottom:0}button.daily-row:active{background:v
 .day-read{min-height:36px;padding:4px 0 10px;font-variant-numeric:tabular-nums;color:var(--text)}
 #dayRiskRead{color:var(--accent)}
 </style></head>
-<body><main><header><div><h1>Météo <span>Atlas</span></h1><small>Analyse synoptique & régionale · V3.4</small></div><div class="head-actions"><button id="refresh" title="Recharger les prévisions" aria-label="Actualiser les prévisions">↻</button><button id="infoOpen" title="Sources et informations" aria-label="Sources et informations">ⓘ</button></div></header>
+<body><main><header><div><h1>Météo <span>Atlas</span></h1><small>Analyse synoptique & régionale · V3.5</small></div><div class="head-actions"><button id="refresh" title="Recharger les prévisions" aria-label="Actualiser les prévisions">↻</button><button id="infoOpen" title="Sources et informations" aria-label="Sources et informations">ⓘ</button></div></header>
 <nav class="segments" aria-label="Zone"><button data-zone="europe">Europe</button><button data-zone="france" class="active">France</button><button data-zone="nice">Nice · 06</button></nav>
 <div class="controls"><div><label for="model">MODÈLE</label><select id="model"></select></div><div><label for="field">PARAMÈTRE</label><select id="field"></select></div></div>
 <section class="panel"><div class="maphead"><div><strong id="maptitle">Géopotentiel 500 hPa</strong><small id="modelnote">Prévisions numériques</small></div><small id="gridstep" style="text-align:right;max-width:125px">Échelle fixe</small></div><div class="maptools"><label><input id="showCities" type="checkbox" checked> Villes</label><label><input id="showDepartments" type="checkbox" checked> Départements</label></div><div id="localtools" hidden><label><input id="showCommunes" type="checkbox" checked> Communes</label><div class="zoomtools"><button id="zoomOut" aria-label="Dézoomer">−</button><button id="zoomHome" aria-label="Cadrage initial">1×</button><button id="zoomIn" aria-label="Zoomer">+</button></div><select id="communeSelect" aria-label="Centrer sur une commune"><option value="">Aller à une commune…</option></select></div><div class="mapwrap"><div id="map" aria-label="Carte météo à cadrage fixe"><canvas id="localBackdrop" aria-hidden="true" hidden></canvas><canvas id="weatherCanvas" role="img" aria-label="Carte météorologique"></canvas><canvas id="geoCanvas" aria-hidden="true"></canvas><div id="mapcredit">Natural Earth</div><div id="mapread" hidden></div></div><div class="mapstamp" id="mapstamp" aria-hidden="true"></div><div id="status" role="status" aria-live="polite">Initialisation…</div></div><div class="legend"><small id="legendtitle"></small><div class="bar" id="bar"></div><div class="ticks" id="ticks"></div></div><div class="time compact-time"><input id="hour" aria-label="Échéance de prévision" type="range" min="0" max="0" value="0" disabled><div class="play"><button id="prev" aria-label="Échéance précédente" disabled>−</button><button id="play" disabled>▶ Animer</button><button id="next" aria-label="Échéance suivante" disabled>+</button></div></div></section>
@@ -410,10 +410,10 @@ function showLocalWeather(data,p){
  localData=data;let cur=data.current||{},d=data.daily,el=$('localDaily');el.replaceChildren();$('localPlaceName').textContent=p.name;$('localNow').textContent=localRound(cur.temperature_2m)+'  |  '+wxText(cur.weather_code);$('localAltitude').textContent=Number.isFinite(data.elevation)?'Altitude de référence : '+Math.round(data.elevation)+' m':'';
  let valid=[...(d.temperature_2m_min||[]),...(d.temperature_2m_max||[])].filter(Number.isFinite),lo=valid.length?Math.min(...valid):0,hi=valid.length?Math.max(...valid):1;
  for(let i=0;i<Math.min(10,d.time.length);i++){
- let min=d.temperature_2m_min[i],max=d.temperature_2m_max[i],prob=d.precipitation_probability_day?.[i],code=d.weather_code?.[i],today=i===0,day=today?'Auj.':new Intl.DateTimeFormat('fr-FR',{weekday:'short',timeZone:'Europe/Paris'}).format(new Date(d.time[i]+'T12:00:00Z'));day=day.charAt(0).toUpperCase()+day.slice(1);
+ let min=d.temperature_2m_min[i],max=d.temperature_2m_max[i],prob=d.precipitation_probability_day?.[i]??d.precipitation_probability_max?.[i],dailyExact=Number.isFinite(d.precipitation_probability_day?.[i]),code=d.weather_code?.[i],today=i===0,day=today?'Auj.':new Intl.DateTimeFormat('fr-FR',{weekday:'short',timeZone:'Europe/Paris'}).format(new Date(d.time[i]+'T12:00:00Z'));day=day.charAt(0).toUpperCase()+day.slice(1);
  if(today&&cur.is_day===0&&[0,1,2].includes(cur.weather_code))code=cur.weather_code;
- let row=document.createElement('button');row.type='button';row.className='daily-row';row.onclick=()=>openDay(i);row.setAttribute('aria-label',day+' : '+wxText(code)+', '+localRound(min)+' à '+localRound(max)+(Number.isFinite(prob)?', risque de précipitations sur la journée '+localPercent(prob):''));
- row.innerHTML='<span class="daily-day"></span><span class="daily-symbol">'+wxIcon(code,!today||cur.is_day!==0)+(Number.isFinite(prob)&&prob>=20?'<small>'+localPercent(prob)+'</small>':'')+'</span><span class="daily-min">'+localRound(min)+'</span><span class="daily-track"></span><span class="daily-max">'+localRound(max)+'</span>';
+ let row=document.createElement('button');row.type='button';row.className='daily-row';row.onclick=()=>openDay(i);row.setAttribute('aria-label',day+' : '+wxText(code)+', '+localRound(min)+' à '+localRound(max)+(Number.isFinite(prob)?(dailyExact?', risque de précipitations sur la journée ':', maximum horaire de probabilité ')+localPercent(prob):''));
+ row.innerHTML='<span class="daily-day"></span><span class="daily-symbol">'+wxIcon(code,!today||cur.is_day!==0)+(Number.isFinite(prob)&&prob>=20?'<small>'+localPercent(prob)+(dailyExact?'':' max')+'</small>':'')+'</span><span class="daily-min">'+localRound(min)+'</span><span class="daily-track"></span><span class="daily-max">'+localRound(max)+'</span>';
  row.querySelector('.daily-day').textContent=day;
  if(Number.isFinite(min)&&Number.isFinite(max)){let range=localRange(min,max,lo,hi),fill=document.createElement('i');fill.style.left=range.start+'%';fill.style.width=range.width+'%';fill.style.background='linear-gradient(90deg,'+tempColor(min)+','+tempColor(max)+')';row.querySelector('.daily-track').append(fill);if(today&&Number.isFinite(cur.temperature_2m)){let dot=document.createElement('b');dot.style.left=Math.max(range.start,Math.min(range.start+range.width,(cur.temperature_2m-lo)/Math.max(1,hi-lo)*100))+'%';row.querySelector('.daily-track').append(dot)}}
  el.append(row)
@@ -445,17 +445,25 @@ function ensembleRisk(base,raw,source,expected){
   return complete.length>=minMembers?Math.round(complete.filter(a=>ix.some(j=>a[j]>.1)).length/complete.length*100):null;
  });
  if(!hourly.some(Number.isFinite))return false;
- base.hourly.precipitation_probability=hourly;base.hourly.ensemble_precipitation_mean=means;base.daily.precipitation_probability_day=days;base.riskMeta={source,counts,expected};return true;
+ let meta=base.riskMeta;
+ for(let i=0;i<hourly.length;i++)if(Number.isFinite(hourly[i])&&!meta.hourSources[i]){base.hourly.precipitation_probability[i]=hourly[i];base.hourly.ensemble_precipitation_mean[i]=means[i];meta.hourSources[i]=source;meta.counts[i]=counts[i]}
+ for(let i=0;i<days.length;i++)if(Number.isFinite(days[i])&&!Number.isFinite(base.daily.precipitation_probability_day[i])){base.daily.precipitation_probability_day[i]=days[i];meta.daySources[i]=source}
+ return true;
 }
 async function loadLocalEnsemble(base,p,signal){
- base.hourly.precipitation_probability=base.hourly.time.map(()=>null);
- base.daily.precipitation_probability_day=base.daily.time.map(()=>null);
+ let h=base.hourly,d=base.daily,fallback=(h.precipitation_probability||[]).slice();
+ h.precipitation_probability=h.time.map(()=>null);h.ensemble_precipitation_mean=h.time.map(()=>null);
+ d.precipitation_probability_day=d.time.map(()=>null);
+ base.riskMeta={hourSources:h.time.map(()=>null),counts:h.time.map(()=>null),daySources:d.time.map(()=>null)};
  for(let [model,source,n] of [['ecmwf_ifs_europe_ensemble','ECMWF IFS ensemble Europe (~9 km)',51],['ecmwf_ifs025_ensemble','ECMWF IFS ensemble (~25 km)',51]]){
+  if(h.precipitation_probability.every(Number.isFinite)&&d.precipitation_probability_day.every(Number.isFinite))break;
   let q=new URLSearchParams({latitude:String(p.lat),longitude:String(p.lon),models:model,hourly:'precipitation',forecast_days:'11',timezone:'Europe/Paris'});
   if(Number.isFinite(p.elevation))q.set('elevation',String(p.elevation));
-  try{let r=await fetch('https://ensemble-api.open-meteo.com/v1/ensemble?'+q,{signal});if(!r.ok)continue;let raw=await r.json();if(signal.aborted)return;if(ensembleRisk(base,raw,source,n))return}
+  try{let r=await fetch('https://ensemble-api.open-meteo.com/v1/ensemble?'+q,{signal});if(!r.ok)continue;let raw=await r.json();if(signal.aborted)return;ensembleRisk(base,raw,source,n)}
   catch(e){if(signal.aborted)throw e}
  }
+ for(let i=0;i<h.time.length;i++)if(!Number.isFinite(h.precipitation_probability[i])&&Number.isFinite(fallback[i])&&fallback[i]>=0&&fallback[i]<=100){h.precipitation_probability[i]=fallback[i];base.riskMeta.hourSources[i]='Open-Meteo · probabilité automatique de secours'}
+ d.precipitation_probability_max=d.time.map(date=>{let v=h.time.map((t,i)=>t.startsWith(date)?h.precipitation_probability[i]:null).filter(Number.isFinite);return v.length?Math.max(...v):null});
 }
 const aromeVars=['temperature_2m','apparent_temperature','weather_code','is_day','precipitation','wind_speed_10m','wind_gusts_10m','relative_humidity_2m','pressure_msl'];
 function mergeArome(base,arome){
@@ -504,14 +512,14 @@ function renderDay(){
  let summary=key==='precipitation'?(finite.length===ix.length&&finite.length?dayNumber(finite.reduce((a,b)=>a+b,0),'mm',1):'Cumul incomplet'):key==='temperature_2m'||key==='apparent_temperature'?dayNumber(max,'°')+' / '+dayNumber(min,'°'):dayNumber(max,m.unit,1);
  $('daySummary').textContent=summary;$('daySymbols').innerHTML=key==='temperature_2m'||key==='apparent_temperature'?ix.filter((_,i)=>i%2===0).map(i=>wxIcon(h.weather_code?.[i],h.is_day?.[i]!==0)).join(''):'';
  let gust=key==='wind_speed_10m'?ix.map(i=>Number.isFinite(h.wind_gusts_10m?.[i])?h.wind_gusts_10m[i]:null):null;
- let ensMean=key==='precipitation'&&localData.riskMeta?ix.map(i=>h.ensemble_precipitation_mean?.[i]??null):null;
+ let ensembleValues=ix.map(i=>h.ensemble_precipitation_mean?.[i]??null),ensMean=key==='precipitation'&&ensembleValues.some(Number.isFinite)?ensembleValues:null;
  $('dayGraph').innerHTML=dayChart(vals,key,chosen,gust||ensMean);$('dayFeel').hidden=!['temperature_2m','apparent_temperature'].includes(key);$('dayActual').classList.toggle('active',!dayApparent);$('dayApparent').classList.toggle('active',dayApparent);
  let count=ix.filter(i=>localData.aromeSource?.[key]?.[i]).length;
  $('daySource').textContent=(key==='uv_index'||key==='visibility'?'Source : Open-Meteo · modèles automatiques':count===ix.length&&count>0?'Source : AROME 2,5 km via Open-Meteo':count>0?'Sources : AROME '+count+' h / '+ix.length+' h, relais automatique':'Source : Open-Meteo · modèles automatiques')+(gust?' · ligne grise : rafales':key==='precipitation'?' · barres : quantité déterministe'+(ensMean?' · ligne grise : moyenne ensemble':''):'');
  $('dayRead').textContent=(h.time[ix[chosen]]?.slice(11,16)||'—')+' · '+dayNumber(vals[chosen],m.unit, key==='precipitation'?2:key==='visibility'||key==='uv_index'?1:0)+(gust?' · rafales '+dayNumber(gust[chosen],'km/h'):'');
  let dailyRisk=d.precipitation_probability_day?.[dayIndex];$('dayRiskText').textContent=Number.isFinite(dailyRisk)?'Risque sur la journée : '+dayNumber(dailyRisk,'%')+(risk.length?' · maximum horaire : '+dayNumber(Math.max(...risk),'%'):''):risk.length?'Maximum horaire : '+dayNumber(Math.max(...risk),'%')+' · risque journalier indisponible':'Probabilité indisponible';$('dayRisk').innerHTML=dayChart(prob,'precipitation_probability',chosen);
  let hour=h.time[ix[chosen]]?.slice(11,16)||'—';
- let countMembers=localData.riskMeta?.counts?.[ix[chosen]];$('dayRiskRead').textContent=Number.isFinite(prob[chosen])?hour+' · '+dayNumber(prob[chosen],'%')+' · '+countMembers+' scénarios':hour+' · risque indisponible';$('dayRiskSource').textContent=localData.riskMeta?'Source : '+localData.riskMeta.source+' · seuil > 0,1 mm sur l’heure précédente. Pas horaire éventuellement interpolé.':'Ensemble indisponible : aucun pourcentage estimé.';
+ let countMembers=localData.riskMeta?.counts?.[ix[chosen]],hourSource=localData.riskMeta?.hourSources?.[ix[chosen]],daySource=localData.riskMeta?.daySources?.[dayIndex];$('dayRiskRead').textContent=Number.isFinite(prob[chosen])?hour+' · '+dayNumber(prob[chosen],'%')+(Number.isFinite(countMembers)?' · '+countMembers+' scénarios':''):hour+' · risque indisponible';$('dayRiskSource').textContent=(hourSource?'Source horaire : '+hourSource+(Number.isFinite(countMembers)?' · seuil > 0,1 mm sur l’heure précédente. Pas horaire éventuellement interpolé.':' · calcul fourni par le service, sans détail des membres.'):'Aucune probabilité disponible à cette heure.')+(daySource?' Risque journalier : '+daySource+'.':' Aucun risque journalier calculé à partir des membres.');
  for(let id of ['dayGraph','dayRisk']){let el=$(id);el.setAttribute('aria-valuemax',String(Math.max(0,dayHourCount-1)));el.setAttribute('aria-valuenow',String(chosen));el.setAttribute('aria-valuetext',id==='dayGraph'?$('dayRead').textContent:$('dayRiskRead').textContent)}
 
 }
