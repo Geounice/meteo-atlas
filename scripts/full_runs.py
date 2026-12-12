@@ -155,7 +155,7 @@ def ifs(cycle,old):
     with tempfile.TemporaryDirectory() as td:
         for i in range(0,len(steps),6):
             batch=steps[i:i+6]
-            for lev,params,levels in [("pl",["gh","t"],[500,850]),("sfc",["2t","msl","tcc","tp","10u","10v"],None),("sfc",["10fg"],None),("sfc",["mucape"],None)]:
+            for lev,params,levels in [("pl",["gh","t"],[500,850]),("sfc",["2t","msl","tcc","tp","10u","10v"],None),("sfc",["sf"],None),("sfc",["10fg"],None),("sfc",["mucape"],None)]:
                 p=pathlib.Path(td)/"fields.grib2"
                 req=dict(date=run.strftime("%Y%m%d"),time=run.hour,type="fc",step=batch,levtype=lev,param=params,target=str(p))
                 if levels:req["levelist"]=levels
