@@ -347,7 +347,7 @@ async function loadLocalPlaces(){
  localListReady=true;status.hidden=true;localMenu();if(zone==='nice'&&localPlaces.has(localPlaceId))loadLocalWeather();
  }catch(e){status.textContent='Liste des communes indisponible · actualiser pour réessayer';}finally{localListLoading=false}
 }
-const wxText=c=>c===0?'Temps clair':c===1?'Peu nuageux':c===2?'Partiellement nuageux':c===3?'Couvert':[45,48].includes(c)?'Brouillard':[51,53,55,56,57].includes(c)?'Bruine':[61,63,65,66,67].includes(c)?'Pluie':[71,73,75,77,85,86].includes(c)?'Neige':[80,81,82].includes(c)?'Averses':[95,96,99].includes(c)?'Orages':'Conditions indisponibles';
+const wxText=c=>c===100?'Pluie et neige':c===101?'Précipitations (type indéterminé)':c===0?'Temps clair':c===1?'Peu nuageux':c===2?'Partiellement nuageux':c===3?'Couvert':[45,48].includes(c)?'Brouillard':[51,53,55,56,57].includes(c)?'Bruine':[61,63,65,66,67].includes(c)?'Pluie':[71,73,75,77,85,86].includes(c)?'Neige':[80,81,82].includes(c)?'Averses':[95,96,99].includes(c)?'Orages':'Conditions indisponibles';
 function wxIcon(c,day=true){
  const sun='<circle cx="12" cy="12" r="4.3" fill="#ffd45c"/><g stroke="#ffd45c" stroke-width="1.6" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></g>';
  const moon='<path fill="var(--wxmoon)" d="M17.9 15.9A8 8 0 0 1 8.1 6a8.6 8.6 0 1 0 9.8 9.9z"/><path fill="var(--wxmoon)" d="m17 2 1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/>';
@@ -357,6 +357,8 @@ function wxIcon(c,day=true){
  else if(c===1||c===2)b='<g transform="translate(-2 -3) scale(.8)">'+(day?sun:moon)+'</g><g transform="translate(2 3) scale(.9)">'+cloud+'</g>';
  else if(c===3)b=cloud;
  else if([45,48].includes(c))b=cloud+'<path d="M4 20h15M7 23h10" stroke="#b7c8e5" stroke-width="1.5" stroke-linecap="round"/>';
+ else if(c===100)b=cloud+'<path d="m7 19-1 3" stroke="#59cbea" stroke-width="1.7" stroke-linecap="round"/><g fill="#eaf7ff"><circle cx="12" cy="22" r="1.2"/><circle cx="17" cy="20" r="1.2"/></g>';
+ else if(c===101)b=cloud+'<path d="M7 21h10" stroke="#9baabc" stroke-width="1.5" stroke-dasharray="2 2"/>';
  else if([71,73,75,77,85,86].includes(c))b=cloud+'<g fill="#eaf7ff"><circle cx="7" cy="20" r="1.2"/><circle cx="12" cy="22" r="1.2"/><circle cx="17" cy="20" r="1.2"/></g>';
  else if([95,96,99].includes(c))b=cloud+'<path fill="#ffd45c" d="m12 16-4 5h4l-1 3 6-6h-4l1-2z"/>';
  else if(Number.isFinite(c))b=cloud+'<path d="m7 19-1 3m6-3-1 3m6-3-1 3" stroke="#59cbea" stroke-width="1.7" stroke-linecap="round"/>';
@@ -375,7 +377,7 @@ function showLocalHourly(){
  el.replaceChildren();let mode=localHourlyMode;
  for(let i=start;i<Math.min(h.time.length,start+24);i++){
  let cell=document.createElement('div');cell.className='hourly-cell';let hour=h.time[i].slice(11,13)+' h',day=h.is_day?.[i]!==0;
- let graphic=mode==='weather'?wxIcon(h.weather_code?.[i],day):mode==='rain'?'<svg viewBox="0 0 24 24" class="wx-icon"><path fill="#5bcfe9" d="M12 2C10 6 5 10 5 15a7 7 0 0 0 14 0c0-5-5-9-7-13z"/></svg>':'<svg viewBox="0 0 24 24" class="wx-icon"><path d="M3 8h13a3 3 0 1 0-3-3M3 12h17M3 16h10a3 3 0 1 1-3 3" fill="none" stroke="var(--wxcloud)" stroke-width="1.6" stroke-linecap="round"/></svg>';
+ let graphic=mode==='weather'?wxIcon(h.weather_code?.[i],day):mode==='rain'?wxIcon(h.weather_code?.[i],day):'<svg viewBox="0 0 24 24" class="wx-icon"><path d="M3 8h13a3 3 0 1 0-3-3M3 12h17M3 16h10a3 3 0 1 1-3 3" fill="none" stroke="var(--wxcloud)" stroke-width="1.6" stroke-linecap="round"/></svg>';
  let value=mode==='weather'?localRound(h.temperature_2m?.[i]):mode==='rain'?localPercent(h.precipitation_probability?.[i]):Number.isFinite(h.wind_speed_10m?.[i])?Math.round(h.wind_speed_10m[i])+' km/h':'—';
  cell.innerHTML='<small>'+hour+'</small>'+graphic+'<strong>'+value+'</strong>';el.append(cell)
  }
@@ -401,7 +403,33 @@ function showLocalWeather(data,p){
 // Local forecast: one ensemble response, one model, common precipitation members.
 const POINT_MODEL='ecmwf_ifs025_ensemble',POINT_SOURCE='ECMWF IFS ensemble mondial · 0,25° (~25 km)';
 const POINT_VARS=['temperature_2m','apparent_temperature','weather_code','precipitation','wind_speed_10m','wind_gusts_10m','relative_humidity_2m','visibility','pressure_msl','uv_index','is_day','cloud_cover'];
+const POINT_PHASE_VARS=['snowfall_water_equivalent','snowfall'];
 function memberSeries(h,k){return Object.keys(h).filter(n=>(n===k||n.startsWith(k+'_member')&&/^\d+$/.test(n.slice((k+'_member').length)))&&Array.isArray(h[n])).map(n=>h[n])}
+function memberKeys(h,k){return Object.keys(h).filter(n=>(n===k||n.startsWith(k+'_member')&&/^\d+$/.test(n.slice((k+'_member').length)))&&Array.isArray(h[n]))}
+// Partition the same members and interval as the total; missing phase stays unknown.
+function pointPhase(h,end){
+ let rain=0,snow=0,unknown=0,n=0;
+ for(let k of memberKeys(h,'precipitation')){
+  let p=h[k][end];if(!Number.isFinite(p)||p<0)continue;
+  n++;if(p===0)continue;
+  let suffix=k.slice('precipitation'.length),we=h['snowfall_water_equivalent'+suffix]?.[end],cm=h['snowfall'+suffix]?.[end];
+  let sw=Number.isFinite(we)&&we>=0?we:Number.isFinite(cm)&&cm>=0?cm/.7:null;
+  if(sw===null){unknown+=p;continue}
+  sw=Math.min(p,sw);snow+=sw;rain+=p-sw;
+ }
+ return n>=41?{rain:rain/n,snow:snow/n,unknown:unknown/n}:{rain:null,snow:null,unknown:null}
+}
+function pointPhaseCode(code,rain,snow,unknown){
+ if(![rain,snow,unknown].every(Number.isFinite))return code;
+ let total=rain+snow+unknown;if(total<.1)return code;
+ if(unknown>total*.5)return 101;
+ if(snow>=.05&&snow>=.15*(rain+snow)){
+  if(rain>=.05&&rain>=.15*(rain+snow))return 100;
+  return snow>=2?75:snow>=.5?73:71
+ }
+ if(rain>=.05){if([95,96,99].includes(code))return code;return rain>=2?65:rain>=.5?63:61}
+ return unknown>0?101:code
+}
 function average(a){return a.length?a.reduce((s,x)=>s+x,0)/a.length:null}
 function modeCode(a){if(!a.length)return null;let counts=new Map();for(let x of a)counts.set(x,(counts.get(x)||0)+1);return [...counts].sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0][0]}
 function pointDaylight(t,p){
@@ -415,7 +443,7 @@ function buildPointForecast(raw,p){
  let h=raw?.hourly;if(!Array.isArray(h?.time)||!h.time.length)throw Error('Série horaire absente');
  let groups=Object.fromEntries(POINT_VARS.map(k=>[k,memberSeries(h,k)])),prec=groups.precipitation;
  if(prec.length<41||groups.temperature_2m.length<41)throw Error('Ensemble incomplet');
- let dates=[...new Set(h.time.map(t=>t.slice(0,10)))].slice(0,10),times=h.time.filter(t=>dates.includes(t.slice(0,10))),index=new Map(h.time.map((t,i)=>[t,i])),hourly={time:times,precipitation_probability:[]},counts=[],sources=[];
+ let dates=[...new Set(h.time.map(t=>t.slice(0,10)))].slice(0,10),times=h.time.filter(t=>dates.includes(t.slice(0,10))),index=new Map(h.time.map((t,i)=>[t,i])),hourly={time:times,precipitation_probability:[],rain_amount:[],snow_water_amount:[],unknown_precipitation:[]},counts=[],sources=[];
  for(let k of POINT_VARS)hourly[k]=[];
  // Amounts provided by API refer to the preceding hour; display at the
  // beginning of that interval, together with the probability of that interval.
@@ -423,20 +451,22 @@ function buildPointForecast(raw,p){
  for(let t of times){let j=index.get(t),end=j+1<h.time.length?j+1:-1;intervalIx.push(end);
   let v=prec.map(a=>a[end]).filter(x=>Number.isFinite(x)&&x>=0),valid=v.length>=41;
   hourly.precipitation.push(valid?average(v):null);
+  let phase=pointPhase(h,end);hourly.rain_amount.push(phase.rain);hourly.snow_water_amount.push(phase.snow);hourly.unknown_precipitation.push(phase.unknown);
   hourly.precipitation_probability.push(valid?Math.round(v.filter(x=>x>.1).length/v.length*100):null);
   counts.push(valid?v.length:null);sources.push(valid?POINT_SOURCE:null);
-  for(let k of POINT_VARS){if(k==='precipitation')continue;let vals=groups[k].map(a=>a[j]).filter(Number.isFinite);
+  for(let k of POINT_VARS){if(k==='precipitation')continue;let vals=groups[k].map(a=>a[k==='weather_code'?end:j]).filter(Number.isFinite);
    let val=k==='weather_code'||k==='is_day'?modeCode(vals):vals.length>=41?average(vals):null;
    if(k==='is_day'&&val===null)val=pointDaylight(t,p);
    hourly[k].push(val);
   }
   let i=hourly.weather_code.length-1;
   if(hourly.weather_code[i]===null&&Number.isFinite(hourly.cloud_cover[i])){let c=hourly.cloud_cover[i];hourly.weather_code[i]=c<15?0:c<40?1:c<80?2:3}
+  hourly.weather_code[i]=pointPhaseCode(hourly.weather_code[i],phase.rain,phase.snow,phase.unknown);
  }
  let daily={time:dates,temperature_2m_min:[],temperature_2m_max:[],weather_code:[],precipitation_probability_day:[],precipitation_probability_max:[]};
  let daySources=[];
  for(let date of dates){let ix=times.map((t,i)=>t.startsWith(date)?i:-1).filter(i=>i>=0),temps=ix.map(i=>hourly.temperature_2m[i]).filter(Number.isFinite),codes=ix.map(i=>hourly.weather_code[i]).filter(Number.isFinite),probs=ix.map(i=>hourly.precipitation_probability[i]).filter(Number.isFinite);
-  daily.temperature_2m_min.push(temps.length?Math.min(...temps):null);daily.temperature_2m_max.push(temps.length?Math.max(...temps):null);daily.weather_code.push(codes.length?Math.max(...codes):null);
+  daily.temperature_2m_min.push(temps.length?Math.min(...temps):null);daily.temperature_2m_max.push(temps.length?Math.max(...temps):null);let dailyCode=codes.length?Math.max(...codes):null;let sumPhase=k=>ix.reduce((sum,i)=>sum+(hourly[k][i]??0),0);let r=sumPhase('rain_amount'),s=sumPhase('snow_water_amount'),u=sumPhase('unknown_precipitation');daily.weather_code.push(pointPhaseCode(dailyCode,r,s,u));
   let complete=ix.length>=23&&ix.length<=25?prec.filter(a=>ix.every(i=>Number.isFinite(a[intervalIx[i]])&&a[intervalIx[i]]>=0)):[];
   let risk=complete.length>=41?Math.round(complete.filter(a=>ix.some(i=>a[intervalIx[i]]>.1)).length/complete.length*100):null;
   daily.precipitation_probability_day.push(risk);daily.precipitation_probability_max.push(probs.length?Math.max(...probs):null);daySources.push(Number.isFinite(risk)?POINT_SOURCE:null);
@@ -467,7 +497,7 @@ async function loadLocalWeather(force=false){
   let data=null,lastError=null;
   // Retry a smaller variable list only if the previous request fails entirely.
   // Never combine responses or switch model.
-  for(let vars of [POINT_VARS,POINT_VARS.filter(k=>!['uv_index','visibility','is_day'].includes(k)),['temperature_2m','precipitation','cloud_cover','wind_speed_10m','pressure_msl']]){
+  for(let vars of [[...POINT_VARS,...POINT_PHASE_VARS],[...POINT_VARS,'snowfall_water_equivalent'],[...POINT_VARS,'snowfall'],[...POINT_VARS.filter(k=>!['uv_index','visibility','is_day'].includes(k)),'snowfall_water_equivalent'],POINT_VARS,POINT_VARS.filter(k=>!['uv_index','visibility','is_day'].includes(k)),['temperature_2m','precipitation','cloud_cover','wind_speed_10m','pressure_msl']]){
    let q=new URLSearchParams({latitude:String(p.lat),longitude:String(p.lon),models:POINT_MODEL,hourly:vars.join(','),forecast_days:'11',timezone:'Europe/Paris'});
    if(Number.isFinite(p.elevation))q.set('elevation',String(p.elevation));
    try{let resp=await fetch('https://ensemble-api.open-meteo.com/v1/ensemble?'+q,{signal});let raw=await resp.json();if(!resp.ok)throw Error(raw.reason||'HTTP '+resp.status);data=buildPointForecast(raw,p);break}
@@ -483,7 +513,7 @@ const dayMetrics={temperature_2m:{name:'Conditions météo',unit:'°C',step:5},a
 let dayIndex=0,dayApparent=false,daySelectedHour=12,dayHourCount=24,scrub=false;
 function daySeries(h,key,ix){let f=dayMetrics[key].factor||1;return ix.map(i=>Number.isFinite(h[key]?.[i])?h[key][i]*f:null)}
 function dayNumber(v,unit,decimal=0){return Number.isFinite(v)?v.toLocaleString('fr-FR',{maximumFractionDigits:decimal})+(unit?' '+unit:''):'—'}
-function dayChart(vals,key,highlight=-1,secondary=null){
+function dayChart(vals,key,highlight=-1,secondary=null,phase=null){
  let m=dayMetrics[key],valid=[...vals,...(secondary||[])].filter(Number.isFinite);
  if(!valid.length)return '<p class="day-empty">Données indisponibles pour ce paramètre.</p>';
  let max=Math.max(...valid),min=Math.min(...valid),step=m.step;
@@ -495,9 +525,9 @@ function dayChart(vals,key,highlight=-1,secondary=null){
  for(let v=lo;v<=hi+1e-8;v+=step){let yy=y(v);svg+='<path d="M'+L+' '+yy+'H'+(w-R)+'" stroke="var(--line)" stroke-width="1"/><text x="'+(w-R+7)+'" y="'+(yy+4)+'" fill="var(--muted)" font-size="10">'+Math.round(v)+(m.unit==='%'?' %':m.unit==='°C'?'°':'')+'</text>'}
  for(let i of [0,6,12,18]){if(i>=vals.length)continue;let xx=x(i);svg+='<path d="M'+xx+' '+T+'V'+(h-B)+'" stroke="var(--line)" stroke-dasharray="3 3"/><text x="'+xx+'" y="'+(h-10)+'" fill="var(--muted)" font-size="10">'+String(i).padStart(2,'0')+' h</text>'}
  const line=(values,color,area)=>{let result='',segment=[];const flush=()=>{if(!segment.length)return;let d=segment.map((p,j)=>(j?'L':'M')+p[0]+' '+p[1]).join(' ');if(area)result+='<path d="'+d+' L'+segment.at(-1)[0]+' '+(h-B)+' L'+segment[0][0]+' '+(h-B)+' Z" fill="url(#wxArea-'+key+')"/>';result+='<path d="'+d+'" stroke="'+color+'" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>';if(segment.length===1)result+='<circle cx="'+segment[0][0]+'" cy="'+segment[0][1]+'" r="2" fill="'+color+'"/>';segment=[]};values.forEach((v,i)=>{if(Number.isFinite(v))segment.push([x(i),y(v)]);else flush()});flush();return result};
- if(m.bars){for(let i=0;i<vals.length;i++){let v=vals[i];if(Number.isFinite(v)&&v>0){let xx=x(i),yy=y(v),bw=Math.max(2,dx*.65);svg+='<rect x="'+(xx-bw/2)+'" y="'+yy+'" width="'+bw+'" height="'+(h-B-yy)+'" rx="1.5" fill="#45b7d2"/>'}}if(secondary)svg+=line(secondary,'#969ca8',false)}
+ if(m.bars){for(let i=0;i<vals.length;i++){let v=vals[i];if(Number.isFinite(v)&&v>0){let xx=x(i),bw=Math.max(2,dx*.65),rain=phase?.rain[i],snow=phase?.snow[i],unknown=phase?.unknown[i];let base=0;let parts=[['#45b7d2',Number.isFinite(rain)?rain:0],['#ffffff',Number.isFinite(snow)?snow:0],['#8793a3',Number.isFinite(unknown)?unknown:v]];for(let [fill,amount] of parts){let next=Math.min(v,base+Math.max(0,amount));if(next>base){svg+='<rect x="'+(xx-bw/2)+'" y="'+y(next)+'" width="'+bw+'" height="'+(y(base)-y(next))+'" fill="'+fill+'"/>';base=next}}}}if(secondary)svg+=line(secondary,'#969ca8',false)}
  else{svg+=line(vals,'#45b7ca',key!=='precipitation_probability');if(secondary)svg+=line(secondary,'#a4a8b3',false)}
- if(Number.isFinite(vals[highlight])){let xx=x(highlight),yy=y(vals[highlight]);svg+='<path d="M'+xx+' '+T+'V'+(h-B)+'" stroke="var(--muted)" stroke-dasharray="3 3"/><circle cx="'+xx+'" cy="'+yy+'" r="4" fill="#45b7ca" stroke="var(--panel)" stroke-width="2"/>'}
+ if(Number.isFinite(vals[highlight])){let xx=x(highlight),yy=y(vals[highlight]);svg+='<path d="M'+xx+' '+T+'V'+(h-B)+'" stroke="var(--muted)" stroke-dasharray="3 3"/><circle cx="'+xx+'" cy="'+yy+'" r="4" fill="'+(m.bars&&phase?.snow[highlight]>phase?.rain[highlight]?'#ffffff':m.bars&&phase?.unknown[highlight]>0?'#8793a3':'#45b7ca')+'" stroke="var(--panel)" stroke-width="2"/>'}
  if(m.bars&&highlight>=0){let xx=Math.max(44,Math.min(w-R-38,x(highlight)));svg+='<rect x="'+(xx-38)+'" y="12" width="76" height="22" rx="5" fill="var(--panel)" stroke="var(--line)"/><text x="'+xx+'" y="27" text-anchor="middle" fill="var(--text)" font-size="12">'+dayNumber(vals[highlight],'mm',2)+'</text>'}
  return svg+'</svg>'
 }
@@ -514,9 +544,17 @@ function renderDay(){
  $('daySummary').textContent=key==='precipitation'&&scrub?dayNumber(vals[chosen],'mm',2)+' · '+(h.time[ix[chosen]]?.slice(11,16)||'—'):summary;$('daySymbols').innerHTML=key==='temperature_2m'||key==='apparent_temperature'?ix.filter((_,i)=>i%2===0).map(i=>wxIcon(h.weather_code?.[i],h.is_day?.[i]!==0)).join(''):'';
  let gust=key==='wind_speed_10m'?ix.map(i=>Number.isFinite(h.wind_gusts_10m?.[i])?h.wind_gusts_10m[i]:null):null;
  if(gust&&!gust.some(Number.isFinite))gust=null;
- $('dayGraph').innerHTML=dayChart(vals,key,scrub?chosen:-1,gust);$('dayFeel').hidden=!['temperature_2m','apparent_temperature'].includes(key);$('dayActual').classList.toggle('active',!dayApparent);$('dayApparent').classList.toggle('active',dayApparent);
- $('daySource').textContent='Source : '+localData.pointSource+(gust?' · ligne grise : rafales moyennes':key==='precipitation'?' · quantité moyenne de tous les membres pour chaque heure':' · '+(key==='temperature_2m'||key==='apparent_temperature'?'moyenne des membres':'prévision ensemble'));
+ let phase=key==='precipitation'?{rain:ix.map(i=>h.rain_amount?.[i]??null),snow:ix.map(i=>h.snow_water_amount?.[i]??null),unknown:ix.map(i=>h.unknown_precipitation?.[i]??null)}:null;
+ $('dayPhaseLegend').hidden=!phase;
+ $('dayGraph').innerHTML=dayChart(vals,key,scrub?chosen:-1,gust,phase);$('dayFeel').hidden=!['temperature_2m','apparent_temperature'].includes(key);$('dayActual').classList.toggle('active',!dayApparent);$('dayApparent').classList.toggle('active',dayApparent);
+ $('daySource').textContent='Source : '+localData.pointSource+(gust?' · ligne grise : rafales moyennes':key==='precipitation'?' · quantité moyenne des membres · neige en mm équivalent eau':' · '+(key==='temperature_2m'||key==='apparent_temperature'?'moyenne des membres':'prévision ensemble'));
  $('dayRead').textContent=!scrub&&key==='precipitation'?'Total de la journée · glisser pour lire une heure':(h.time[ix[chosen]]?.slice(11,16)||'—')+' · '+dayNumber(vals[chosen],m.unit, key==='precipitation'?2:key==='visibility'||key==='uv_index'?1:0)+(gust?' · rafales '+dayNumber(gust[chosen],'km/h'):'');
+ if(phase){
+  let sum=a=>a.every(Number.isFinite)?a.reduce((x,y)=>x+y,0):null;
+  let rain=scrub?phase.rain[chosen]:sum(phase.rain),snow=scrub?phase.snow[chosen]:sum(phase.snow),unknown=scrub?phase.unknown[chosen]:sum(phase.unknown);
+  if(Number.isFinite(rain)&&Number.isFinite(snow))$('dayRead').textContent+=(scrub?'':' ·')+' Pluie '+dayNumber(rain,'mm',2)+' · Neige '+dayNumber(snow,'mm équiv. eau',2)+(Number.isFinite(unknown)&&unknown>.005?' · Type inconnu '+dayNumber(unknown,'mm',2):'');
+  else $('dayRead').textContent+=' · Type non disponible';
+ }
  let dailyRisk=d.precipitation_probability_day?.[dayIndex];$('dayRiskText').textContent=Number.isFinite(dailyRisk)?'Risque sur la journée : '+dayNumber(dailyRisk,'%')+(risk.length?' · maximum horaire : '+dayNumber(Math.max(...risk),'%'):''):risk.length?'Maximum horaire : '+dayNumber(Math.max(...risk),'%')+' · risque journalier indisponible':'Probabilité indisponible';$('dayRisk').innerHTML=dayChart(prob,'precipitation_probability',scrub?chosen:-1);
  let hour=h.time[ix[chosen]]?.slice(11,16)||'—';
  let countMembers=localData.riskMeta?.counts?.[ix[chosen]],hourSource=localData.riskMeta?.hourSources?.[ix[chosen]],daySource=localData.riskMeta?.daySources?.[dayIndex];$('dayRiskRead').textContent=Number.isFinite(prob[chosen])?hour+' · '+dayNumber(prob[chosen],'%')+(Number.isFinite(countMembers)?' · '+countMembers+' scénarios':''):hour+' · risque indisponible';$('dayRiskSource').textContent=(hourSource?'Source horaire : '+hourSource+(Number.isFinite(countMembers)?' · seuil > 0,1 mm pendant l’heure qui commence. Pas horaire éventuellement interpolé.':' · calcul fourni par le service, sans détail des membres.'):'Aucune probabilité disponible à cette heure.')+(daySource?' Risque journalier : '+daySource+'.':' Aucun risque journalier calculé à partir des membres.');

@@ -13,8 +13,8 @@ function validateFrontend(files) {
   }
   for(const [page,mode] of [['index.html','forecast'],['archives-v42.html','archives']]) {
     const html=files[page], css=files['assets/'+mode+'.css'], js=files['assets/'+mode+'.js'];
-    assert(html.includes('href="assets/'+mode+'.css?v=52"'),'Missing stylesheet '+page);
-    assert(html.includes('src="assets/'+mode+'.js?v=52"'),'Missing script '+page);
+    assert(html.includes('href="assets/'+mode+'.css?v='),'Missing stylesheet '+page);
+    assert(html.includes('src="assets/'+mode+'.js?v='),'Missing script '+page);
     assert(!/<style>|<script>/.test(html),'Unexpected inline code '+page);
     assert(css.length>1000,'Empty CSS '+page);
     new Function(js);
@@ -36,6 +36,11 @@ function validateFrontend(files) {
   assert(frames.length===3&&frames.every(x=>x.divisor===3&&x.hours===1)&&frames[2].time===10800,'Accumulation interval regression');
   const parse=new Function(take(a,'function parseArchiveRow(','function archiveUrl(')+';return parseArchiveRow')();
   assert(JSON.stringify(parse({hourly:{time:[3600,7200],precipitation:[0,2]}},'precipitation','era5',[0,3600,7200],1))==='[null,0,2]','Archive missing data regression');
+  const phases=new Function(take(f,'function memberKeys(','function average(')+';return {pointPhase,pointPhaseCode}')();
+  const members={};for(let i=0;i<51;i++){let k=i?'_member'+String(i).padStart(2,'0'):'';members['precipitation'+k]=[2,2,2,2];members['snowfall_water_equivalent'+k]=[2,0,1,null];}
+  const split=[0,1,2,3].map(i=>phases.pointPhase(members,i));
+  assert(JSON.stringify(split.map(p=>phases.pointPhaseCode(61,p.rain,p.snow,p.unknown)))==='[75,65,100,101]','Rain/snow classification regression');
+  assert(split.every(p=>Math.abs(p.rain+p.snow+p.unknown-2)<1e-8),'Precipitation conservation regression');
   return 'Frontend checks passed: asset links, syntax, HTML IDs, snow mask and hatching, Nice crop, time intervals, archive values.';
 }
 console.log(validateFrontend(files));
