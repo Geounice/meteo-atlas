@@ -322,12 +322,31 @@ let idx=dataset.indices[Number($('hour').value)],d=new Date(dataset.times[idx]*1
 const localFavorites=[
 {id:'06126',name:'Saint-Martin-du-Var',lat:43.82250,lon:7.19120},
 {id:'06088',name:'Nice',lat:43.70094,lon:7.26839},
-{id:'colmiane',name:'La Colmiane',lat:44.07099,lon:7.22286,elevation:1500,reference:'Station'},
-{id:'auron',name:'Auron',lat:44.2258982,lon:6.9303741,elevation:1600,reference:'Village'},
-{id:'isola2000',name:'Isola 2000',lat:44.18950,lon:7.14900,elevation:1912,reference:'Poste Météo-France'}
+{id:'colmiane',name:'La Colmiane',lat:44.07099,lon:7.22286,elevation:1500,reference:'Station',levels:[1500,1600,1800,1900]},
+{id:'auron',name:'Auron',lat:44.2258982,lon:6.9303741,elevation:1600,reference:'Village',levels:[1600,1800,2000,2200,2450]},
+{id:'isola2000',name:'Isola 2000',lat:44.18950,lon:7.14900,elevation:1912,reference:'Poste Météo-France',levels:[1800,1912,2000,2200,2400,2600]}
 ];
 let localPlaces=new Map(localFavorites.map(p=>[p.id,p])),localPlaceId='06126',localListReady=false,localListLoading=false,localRequest=null,localData=null,localHourlyMode='weather',localForecastCache=new Map();
 try{localPlaceId=localStorage.getItem('meteoAtlas.localPlace')||'06126'}catch(e){}
+const localAltitudeChoices=new Map();
+function localPointAtAltitude(p,choice){
+ const value=String(choice??p.elevation??'auto');
+ if(value==='native'&&p.levels)return {...p,elevation:undefined,altitudeMode:'native',altitudeLabel:'Maille native ECMWF'};
+ if(p.levels&&p.levels.includes(Number(value)))return {...p,elevation:Number(value),altitudeMode:'fixed',altitudeLabel:Number(value)===p.elevation?p.reference:'Niveau choisi'};
+ return {...p,altitudeMode:Number.isFinite(p.elevation)?'fixed':'auto',altitudeLabel:p.reference||'Relief local estimé'};
+}
+function localPointKey(p){return p.id+'/'+p.altitudeMode+'/'+(p.elevation??'auto')}
+function syncAltitudeMenu(p){
+ let el=$('localElevationSelect'),group=$('localElevationGroup');
+ group.hidden=!p.levels;
+ if(!p.levels)return localPointAtAltitude(p);
+ let selected=localAltitudeChoices.get(p.id)??String(p.elevation);
+ el.replaceChildren();
+ for(let level of p.levels){let o=document.createElement('option');o.value=String(level);o.textContent=level+' m'+(level===p.elevation?' · '+p.reference:'');el.append(o)}
+ let native=document.createElement('option');native.value='native';native.textContent='Maille ECMWF · sans correction';el.append(native);
+ el.value=selected;if(!el.value)el.value=String(p.elevation);
+ return localPointAtAltitude(p,el.value)
+}
 function localMenu(){
  let select=$('localPlace');select.replaceChildren();
  let add=(group,p)=>{let o=document.createElement('option');o.value=p.id;o.textContent=p.name;group.append(o)};
@@ -384,7 +403,7 @@ function showLocalHourly(){
  panel.hidden=false
 }
 function showLocalWeather(data,p){
- localData=data;let cur=data.current||{},d=data.daily,el=$('localDaily');el.replaceChildren();$('localPlaceName').textContent=p.name;$('localNow').textContent=localRound(cur.temperature_2m)+'  |  '+wxText(cur.weather_code);
+ localData=data;let cur=data.current||{},d=data.daily,el=$('localDaily');el.replaceChildren();$('localPlaceName').textContent=p.name;$('localNow').textContent=localRound(cur.temperature_2m)+'  |  '+wxText(cur.weather_code);$('localAltitude').textContent=Number.isFinite(data.elevation)?'Altitude : '+Math.round(data.elevation)+' m · '+(p.altitudeLabel||'Relief local estimé'):'';
  let valid=[...(d.temperature_2m_min||[]),...(d.temperature_2m_max||[])].filter(Number.isFinite),lo=valid.length?Math.min(...valid):0,hi=valid.length?Math.max(...valid):1;
  $('localDailyTitle').textContent='Prévisions à '+d.time.length+' jour'+(d.time.length>1?'s':'');
  for(let i=0;i<Math.min(10,d.time.length);i++){
@@ -489,17 +508,17 @@ function buildPointForecast(raw,p){
  return {hourly,daily,current,elevation:raw.elevation,pointSource:POINT_SOURCE,riskMeta:{counts,hourSources:sources,daySources}};
 }
 async function loadLocalWeather(force=false){
- if(zone!=='nice')return;let p=localPlaces.get(localPlaceId)||localFavorites[0],cacheKey=p.id+'/'+(p.elevation??'auto');if(localRequest)localRequest.abort();localRequest=new AbortController();let signal=localRequest.signal,cache=localForecastCache.get(cacheKey);
+ if(zone!=='nice')return;let base=localPlaces.get(localPlaceId)||localFavorites[0],p=syncAltitudeMenu(base),cacheKey=localPointKey(p);if(localRequest)localRequest.abort();localRequest=new AbortController();let signal=localRequest.signal,cache=localForecastCache.get(cacheKey);
  $('localPlaceName').textContent=p.name;
  if(!force&&cache&&Date.now()-cache.at<15*60000){showLocalWeather(cache.data,p);if(cache.data.daily.time.length<10){$('localWxStatus').hidden=false;$('localWxStatus').textContent='Seulement '+cache.data.daily.time.length+' jours disponibles dans le jeu de données ECMWF.'}return}
- localData=null;$('localNow').textContent='—';$('localDaily').replaceChildren();$('localHourlyPanel').hidden=true;let status=$('localWxStatus');status.hidden=false;status.textContent='Chargement des prévisions ECMWF…';
+ localData=null;$('localNow').textContent='—';$('localAltitude').textContent='';$('localDaily').replaceChildren();$('localHourlyPanel').hidden=true;let status=$('localWxStatus');status.hidden=false;status.textContent='Chargement des prévisions ECMWF…';
  try{
   let data=null,lastError=null;
   // Retry a smaller variable list only if the previous request fails entirely.
   // Never combine responses or switch model.
   for(let vars of [[...POINT_VARS,...POINT_PHASE_VARS],[...POINT_VARS,'snowfall_water_equivalent'],[...POINT_VARS,'snowfall'],[...POINT_VARS.filter(k=>!['uv_index','visibility','is_day'].includes(k)),'snowfall_water_equivalent'],POINT_VARS,POINT_VARS.filter(k=>!['uv_index','visibility','is_day'].includes(k)),['temperature_2m','precipitation','cloud_cover','wind_speed_10m','pressure_msl']]){
    let q=new URLSearchParams({latitude:String(p.lat),longitude:String(p.lon),models:POINT_MODEL,hourly:vars.join(','),forecast_days:'11',timezone:'Europe/Paris'});
-   if(Number.isFinite(p.elevation))q.set('elevation',String(p.elevation));
+   if(p.altitudeMode==='native')q.set('elevation','nan');else if(Number.isFinite(p.elevation))q.set('elevation',String(p.elevation));
    try{let resp=await fetch('https://ensemble-api.open-meteo.com/v1/ensemble?'+q,{signal});let raw=await resp.json();if(!resp.ok)throw Error(raw.reason||'HTTP '+resp.status);data=buildPointForecast(raw,p);break}
    catch(e){if(signal.aborted)throw e;lastError=e}
   }
@@ -576,7 +595,7 @@ for(let id of ['dayGraph','dayRisk']){
 
 // ── 12 · Initialisation et événements ──
 function syncLocalWeather(force=false){$('localForecast').hidden=zone!=='nice';if(zone!=='nice'){if(localRequest)localRequest.abort();return}loadLocalPlaces();loadLocalWeather(force)}
-localMenu();$('localPlace').onchange=()=>{localPlaceId=$('localPlace').value;try{localStorage.setItem('meteoAtlas.localPlace',localPlaceId)}catch(e){}loadLocalWeather()};
+localMenu();$('localElevationSelect').onchange=()=>{localAltitudeChoices.set(localPlaceId,$('localElevationSelect').value);loadLocalWeather()};$('localPlace').onchange=()=>{localPlaceId=$('localPlace').value;try{localStorage.setItem('meteoAtlas.localPlace',localPlaceId)}catch(e){}loadLocalWeather()};
 document.querySelectorAll('[data-local-hour]').forEach(b=>b.onclick=()=>{localHourlyMode=b.dataset.localHour;document.querySelectorAll('[data-local-hour]').forEach(x=>x.classList.toggle('active',x===b));showLocalHourly()});
 function step(n){if(!dataset)return;let el=$('hour'),i=Number(el.value);el.value=Math.max(0,Math.min(Number(el.max),i+n));rememberValidity();render()}
 document.querySelectorAll('[data-zone]').forEach(b=>b.onclick=()=>{zone=b.dataset.zone;localView=null;model=model==='ifs'?'ifs':zone==='nice'?'hd':'gfs';if(zone==='nice'&&model==='ifs')field='rain';document.querySelectorAll('[data-zone]').forEach(x=>x.classList.toggle('active',x===b));choices();center();load();syncLocalWeather()});$('model').onchange=()=>{model=$('model').value;if(model==='ifs'&&zone==='nice')field='rain';choices();load()};$('field').onchange=()=>{field=$('field').value;load()};$('refresh').onclick=()=>{selectedValidity=null;load(true);syncLocalWeather(true)};$('infoOpen').onclick=()=>{$('infoDialog').showModal()};$('infoClose').onclick=()=>{$('infoDialog').close()};let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{legend();center();if(dataset)render()},160)});$('hour').oninput=()=>{stop();rememberValidity();render()};$('prev').onclick=()=>{stop();step(-1)};$('next').onclick=()=>{stop();step(1)};$('play').onclick=()=>{if(timer){stop();return}$('play').textContent='Ⅱ Pause';timer=setInterval(()=>{if(dataset?.lazy&&dataset.pending!==undefined)return;let el=$('hour');if(Number(el.value)>=Number(el.max)){el.value=0;rememberValidity();render()}else step(1)},700)};

@@ -137,4 +137,4 @@ button.daily-row:last-child{border-bottom:0}button.daily-row:active{background:v
 
 .day-phase-legend{display:flex;flex-wrap:wrap;gap:12px;margin:6px 0;font-size:12px;color:var(--muted)}.day-phase-legend[hidden]{display:none!important}.day-phase-legend span{display:inline-flex;align-items:center;gap:5px}.day-phase-legend i{width:9px;height:12px;border-radius:2px;display:inline-block}
 
-.day-phase-legend i{border:1px solid #8a98ab}
+#localElevationGroup{margin-top:8px}#localElevationGroup[hidden]{display:none!important}#localElevationGroup label{display:block;margin-bottom:4px}#localElevationGroup select{width:100%}.day-phase-legend i{border:1px solid #8a98ab}
