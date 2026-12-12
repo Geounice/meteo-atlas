@@ -143,7 +143,7 @@ def ifs(cycle,old):
     run=None
     for cand in candidates(cycle):
         steps=plan("ifs",cand.hour)
-        if ready(old,cand,steps):return
+        if ready(old,cand,steps) and (old.get('run',0)>int(cand.timestamp()) or old.get('snow_attempted')):return
         try:
             with tempfile.TemporaryDirectory() as td:
                 p=pathlib.Path(td)/"probe.grib2"
@@ -166,7 +166,7 @@ def ifs(cycle,old):
                     if lev=="pl" or "2t" in params:raise
                     print("Optional IFS fields unavailable",params,e,flush=True)
                 finally:p.unlink(missing_ok=True)
-    pub=Publisher("ifs",run,steps[-1]);fields_from_decoder(dec,pub);pub.finish(old)
+    pub=Publisher("ifs",run,steps[-1]);pub.manifest["snow_attempted"]=True;fields_from_decoder(dec,pub);pub.finish(old)
 def gfs_run(cycle,old):
     steps=plan("gfs",cycle);run=None
     for cand in candidates(cycle):
