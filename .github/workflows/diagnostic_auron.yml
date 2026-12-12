@@ -14,9 +14,9 @@ jobs:
         run: |
           python - <<'PY'
           import urllib.request,urllib.parse,json,statistics,collections
-          base=dict(latitude=44.2258982,longitude=6.9303741,models='ecmwf_ifs025_ensemble',forecast_days=9,timezone='Europe/Paris')
-          for elevation in [1600,'nan']:
-              params=base|dict(elevation=elevation,hourly='temperature_2m,precipitation,snowfall_water_equivalent,snowfall,weather_code')
+          base=dict(latitude=44.2258982,longitude=6.9303741,models='ecmwf_ifs025_ensemble',forecast_days=11,timezone='Europe/Paris')
+          for elevation in [1600]:
+              params=base|dict(elevation=elevation,hourly='temperature_2m,apparent_temperature,weather_code,precipitation,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,visibility,pressure_msl,uv_index,is_day,cloud_cover,snowfall_water_equivalent,snowfall')
               try:
                   with urllib.request.urlopen('https://ensemble-api.open-meteo.com/v1/ensemble?'+urllib.parse.urlencode(params),timeout=30) as resp: raw=json.load(resp)
               except Exception as e:
