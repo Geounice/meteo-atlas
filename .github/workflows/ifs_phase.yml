@@ -1,0 +1,57 @@
+name: ECMWF - phase des précipitations
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/ifs_phase.py
+      - .github/workflows/ifs_phase.yml
+  schedule:
+    - cron: '20 5,11,17,23 * * *'
+permissions:
+  contents: write
+jobs:
+  phase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        cycle: [short, long]
+    concurrency:
+      group: ifs-phase-${{ matrix.cycle }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy requests eccodes ecmwf-opendata
+      - name: Restore previously published phase grids
+        run: |
+          git clone --depth 1 --branch "phase-ifs-${{ matrix.cycle }}" "https://github.com/${{ github.repository }}.git" phase-output || mkdir -p phase-output
+          if [ -f phase-output/manifest.json ]; then
+            python -c "import json,requests,pathlib; p=pathlib.Path('phase-output'); old=json.loads((p/'manifest.json').read_text()); new=requests.get('https://raw.githubusercontent.com/${{ github.repository }}/runs-ifs-${{ matrix.cycle }}/manifest.json',timeout=30); new.raise_for_status(); import shutil; shutil.rmtree(p) if old['run'] != new.json()['run'] else None"
+          fi
+      - name: Download nearest valid forecast steps
+        run: python scripts/ifs_phase.py "${{ matrix.cycle }}" near
+      - name: Publish phase data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd phase-output
+          git init
+          git config user.name "Meteo Atlas Bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- .
+          git diff --cached --quiet || git commit -qm "Publish nearest IFS precipitation type"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:phase-ifs-${{ matrix.cycle }}
+      - name: Complete forecast horizon
+        run: python scripts/ifs_phase.py "${{ matrix.cycle }}" all
+      - name: Publish complete phase data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd phase-output
+          git add -- .
+          git diff --cached --quiet || git commit -qm "Extend IFS precipitation type"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:phase-ifs-${{ matrix.cycle }}
