@@ -125,6 +125,16 @@ button.daily-row:last-child{border-bottom:0}button.daily-row:active{background:v
  .day-tabs button{flex:1;max-width:75px}
  button:hover:not(:disabled),.atlas-mode a:hover{filter:brightness(.96)}
 }
+
+/* Large desktop: keep local forecasts beside the map, not under its controls. */
+@media(min-width:1440px) and (hover:hover) and (pointer:fine){
+ main:has(> #localForecast:not([hidden])){grid-template-columns:235px minmax(0,1fr) 335px;grid-template-rows:auto auto 1fr;gap:14px 18px}
+ main:has(> #localForecast:not([hidden]))>.atlas-mode{grid-column:1/3;grid-row:2;max-width:440px;width:100%}
+ main:has(> #localForecast:not([hidden]))>nav[aria-label="Zone"]{grid-column:3;grid-row:2}
+ main:has(> #localForecast:not([hidden]))>.controls{grid-column:1;grid-row:3}
+ main:has(> #localForecast:not([hidden]))>#forecastMapPanel{grid-column:2;grid-row:3}
+ main:has(> #localForecast:not([hidden]))>#localForecast{grid-column:3;grid-row:3}
+}
 </style></head>
 <body><main><header><div><h1>Météo <span>Atlas</span></h1><small>Analyse synoptique & régionale · V4.4</small></div><div class="head-actions"><button id="refresh" title="Recharger les prévisions" aria-label="Actualiser les prévisions">↻</button><button id="infoOpen" title="Sources et informations" aria-label="Sources et informations">ⓘ</button></div></header>
 <nav class="segments atlas-mode" aria-label="Mode"><a class="active" href="index.html?v=44" aria-current="page">Prévisions</a><a href="archives-v42.html?v=44">Archives</a><a href="archives-v42.html?mode=compare&v=44">Comparaison</a></nav><nav class="segments" aria-label="Zone"><button data-zone="europe">Europe</button><button data-zone="france" class="active">France</button><button data-zone="nice">Nice · 06</button></nav>
