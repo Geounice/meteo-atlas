@@ -1,4 +1,4 @@
-name: Diagnostic Auron - phase ensemble
+name: Diagnostic Auron - page officielle
 on:
   push:
     branches: [diagnostic-auron-20261212]
@@ -8,46 +8,31 @@ permissions:
 jobs:
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
-      - name: Query raw ensemble data and summarize by day
+      - run: pip install playwright
+      - run: python -m playwright install chromium
+      - name: Read public forecast page
         run: |
           python - <<'PY'
-          import urllib.request,urllib.parse,json,statistics,collections
-          base=dict(latitude=44.2258982,longitude=6.9303741,models='ecmwf_ifs025_ensemble',forecast_days=11,timezone='Europe/Paris')
-          for elevation in [1600]:
-              params=base|dict(elevation=elevation,hourly='temperature_2m,apparent_temperature,weather_code,precipitation,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,visibility,pressure_msl,uv_index,is_day,cloud_cover,snowfall_water_equivalent,snowfall')
-              try:
-                  with urllib.request.urlopen('https://ensemble-api.open-meteo.com/v1/ensemble?'+urllib.parse.urlencode(params),timeout=30) as resp: raw=json.load(resp)
-              except Exception as e:
-                  print('API error',e,flush=True)
-                  continue
-              h=raw['hourly']
-              keys=[k for k in h if k=='precipitation' or k.startswith('precipitation_member')]
-              print('ELEVATION',elevation,'RETURNED',raw.get('elevation'),'GRID',raw.get('latitude'),raw.get('longitude'),'MEMBERS',len(keys),'SNOW KEYS',sum(k.startswith('snowfall_water_equivalent') for k in h),flush=True)
-              for day in ['2026-12-17','2026-12-18']:
-                  rain=snow=unknown=total=0
-                  code=collections.Counter()
-                  temperatures=[]
-                  hours=0
-                  for i,t in enumerate(h['time']):
-                      if not t.startswith(day) or i+1>=len(h['time']):continue
-                      j=i+1
-                      vals=[(k,h[k][j]) for k in keys if h[k][j] is not None]
-                      if not vals:continue
-                      hours+=1
-                      for k,p in vals:
-                          suf=k[len('precipitation'):]
-                          w=h.get('snowfall_water_equivalent'+suf,[None]*len(h['time']))[j]
-                          cm=h.get('snowfall'+suf,[None]*len(h['time']))[j]
-                          w=w if w is not None else cm/.7 if cm is not None else None
-                          total+=p/len(vals)
-                          if w is None: unknown+=p/len(vals)
-                          else:
-                              w=max(0,min(p,w));snow+=w/len(vals);rain+=(p-w)/len(vals)
-                          c=h.get('weather_code'+suf,[None]*len(h['time']))[j]
-                          if p>.1:code[c]+=1
-                      tvals=[h[k][i] for k in h if (k=='temperature_2m' or k.startswith('temperature_2m_member')) and h[k][i] is not None]
-                      if tvals:temperatures.append(statistics.mean(tvals))
-                  print('DAY',day,json.dumps(dict(hours=hours,total=round(total,3),rain=round(rain,3),snow_we=round(snow,3),unknown=round(unknown,3),temp_min=round(min(temperatures),2) if temperatures else None,temp_max=round(max(temperatures),2) if temperatures else None,wet_member_codes=dict(code))),flush=True)
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              browser=p.chromium.launch(headless=True)
+              page=browser.new_page(locale='fr-FR',timezone_id='Europe/Paris')
+              page.goto('https://meteofrance.com/meteo-montagne/auron/061201',wait_until='domcontentloaded',timeout=40000)
+              page.wait_for_timeout(3000)
+              print('PAGE',page.title(),flush=True)
+              for text in ['Tout refuser','Refuser tout','Continuer sans accepter','Refuser']:
+                  try:
+                      page.get_by_text(text,exact=True).first.click(timeout=1000)
+                      break
+                  except Exception:pass
+              print('INITIAL',page.locator('body').inner_text()[:18000],flush=True)
+              for text in ['Jeudi 17','Jeu. 17','Jeu 17','Jeudi','7 jours']:
+                  try:
+                      page.get_by_text(text,exact=True).first.click(timeout=1200)
+                      page.wait_for_timeout(1000)
+                      print('CLICK',text,page.locator('body').inner_text()[:18000],flush=True)
+                  except Exception:pass
+              browser.close()
           PY
