@@ -1,0 +1,35 @@
+name: Archive API smoke test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/archive_probe.yml
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check real historical responses
+        run: |
+          python - <<'PY'
+          import urllib.request, urllib.parse, json
+          from concurrent.futures import ThreadPoolExecutor
+          tests=[
+            ('HD 2023','historical-forecast-api.open-meteo.com/v1/forecast','meteofrance_arome_france_hd','2023-10-20'),
+            ('HD 2024','historical-forecast-api.open-meteo.com/v1/forecast','meteofrance_arome_france_hd','2024-10-17'),
+            ('AROME 2024','historical-forecast-api.open-meteo.com/v1/forecast','meteofrance_arome_france','2024-10-17'),
+            ('ARPEGE 2023','historical-forecast-api.open-meteo.com/v1/forecast','meteofrance_arpege_europe','2023-10-20'),
+            ('ERA5 2023','archive-api.open-meteo.com/v1/archive','era5','2023-10-20')]
+          def probe(t):
+            label,url,model,date=t
+            q=urllib.parse.urlencode(dict(latitude='43.7,43.82',longitude='7.27,7.19',models=model,hourly='precipitation,temperature_2m,rain,showers,snowfall',start_date=date,end_date=date,timezone='GMT',timeformat='unixtime',elevation='nan,nan',cell_selection='nearest'))
+            try:
+              with urllib.request.urlopen('https://'+url+'?'+q,timeout=40) as r: data=json.load(r)
+              for row in data if isinstance(data,list) else [data]:
+                h=row.get('hourly',{})
+                print(label, 'time',str(h.get('time',[])[:2]),'keys',list(h),'valid',{k:sum(isinstance(v,(int,float)) for v in a) for k,a in h.items() if k!='time'},flush=True)
+            except Exception as e: print(label,repr(e),flush=True)
+          with ThreadPoolExecutor(max_workers=3) as ex: list(ex.map(probe,tests))
+          PY
