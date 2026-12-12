@@ -322,12 +322,31 @@ let idx=dataset.indices[Number($('hour').value)],d=new Date(dataset.times[idx]*1
 const localFavorites=[
 {id:'06126',name:'Saint-Martin-du-Var',lat:43.82250,lon:7.19120},
 {id:'06088',name:'Nice',lat:43.70094,lon:7.26839},
-{id:'colmiane',name:'La Colmiane',lat:44.07099,lon:7.22286,elevation:1500},
-{id:'auron',name:'Auron',lat:44.2258982,lon:6.9303741,elevation:1600},
-{id:'isola2000',name:'Isola 2000',lat:44.18950,lon:7.14900,elevation:1912}
+{id:'colmiane',name:'La Colmiane',lat:44.07099,lon:7.22286,elevation:1500,reference:'Station',levels:[1500,1600,1800,1900]},
+{id:'auron',name:'Auron',lat:44.2258982,lon:6.9303741,elevation:1600,reference:'Village',levels:[1600,1800,2000,2200,2450]},
+{id:'isola2000',name:'Isola 2000',lat:44.18950,lon:7.14900,elevation:1912,reference:'Poste Météo-France',levels:[1800,1912,2000,2200,2400,2600]}
 ];
 let localPlaces=new Map(localFavorites.map(p=>[p.id,p])),localPlaceId='06126',localListReady=false,localListLoading=false,localRequest=null,localData=null,localHourlyMode='weather',localForecastCache=new Map();
 try{localPlaceId=localStorage.getItem('meteoAtlas.localPlace')||'06126'}catch(e){}
+const localAltitudeChoices=new Map();
+function localPointAtAltitude(p,choice){
+ const value=String(choice??p.elevation??'auto');
+ if(value==='native'&&p.levels)return {...p,elevation:undefined,altitudeMode:'native',altitudeLabel:'Maille native ECMWF'};
+ if(p.levels&&p.levels.includes(Number(value)))return {...p,elevation:Number(value),altitudeMode:'fixed',altitudeLabel:Number(value)===p.elevation?p.reference:'Niveau choisi'};
+ return {...p,altitudeMode:Number.isFinite(p.elevation)?'fixed':'auto',altitudeLabel:p.reference||'Relief local estimé'};
+}
+function localPointKey(p){return p.id+'/'+p.altitudeMode+'/'+(p.elevation??'auto')}
+function syncAltitudeMenu(p){
+ let el=$('localElevationSelect'),group=$('localElevationGroup');
+ group.hidden=!p.levels;
+ if(!p.levels)return localPointAtAltitude(p);
+ let selected=localAltitudeChoices.get(p.id)??String(p.elevation);
+ el.replaceChildren();
+ for(let level of p.levels){let o=document.createElement('option');o.value=String(level);o.textContent=level+' m'+(level===p.elevation?' · '+p.reference:'');el.append(o)}
+ let native=document.createElement('option');native.value='native';native.textContent='Maille ECMWF · sans correction';el.append(native);
+ el.value=selected;if(!el.value)el.value=String(p.elevation);
+ return localPointAtAltitude(p,el.value)
+}
 function localMenu(){
  let select=$('localPlace');select.replaceChildren();
  let add=(group,p)=>{let o=document.createElement('option');o.value=p.id;o.textContent=p.name;group.append(o)};
@@ -384,7 +403,7 @@ function showLocalHourly(){
  panel.hidden=false
 }
 function showLocalWeather(data,p){
- localData=data;let cur=data.current||{},d=data.daily,el=$('localDaily');el.replaceChildren();$('localPlaceName').textContent=p.name;$('localNow').textContent=localRound(cur.temperature_2m)+'  |  '+wxText(cur.weather_code);$('localAltitude').textContent=Number.isFinite(data.elevation)?'Altitude de référence : '+Math.round(data.elevation)+' m':'';
+ localData=data;let cur=data.current||{},d=data.daily,el=$('localDaily');el.replaceChildren();$('localPlaceName').textContent=p.name;$('localNow').textContent=localRound(cur.temperature_2m)+'  |  '+wxText(cur.weather_code);$('localAltitude').textContent=Number.isFinite(data.elevation)?'Altitude : '+Math.round(data.elevation)+' m · '+(p.altitudeLabel||'Relief local estimé'):'';
  let valid=[...(d.temperature_2m_min||[]),...(d.temperature_2m_max||[])].filter(Number.isFinite),lo=valid.length?Math.min(...valid):0,hi=valid.length?Math.max(...valid):1;
  $('localDailyTitle').textContent='Prévisions à '+d.time.length+' jour'+(d.time.length>1?'s':'');
  for(let i=0;i<Math.min(10,d.time.length);i++){
@@ -489,7 +508,7 @@ function buildPointForecast(raw,p){
  return {hourly,daily,current,elevation:raw.elevation,pointSource:POINT_SOURCE,riskMeta:{counts,hourSources:sources,daySources}};
 }
 async function loadLocalWeather(force=false){
- if(zone!=='nice')return;let p=localPlaces.get(localPlaceId)||localFavorites[0];if(localRequest)localRequest.abort();localRequest=new AbortController();let signal=localRequest.signal,cache=localForecastCache.get(p.id);
+ if(zone!=='nice')return;let base=localPlaces.get(localPlaceId)||localFavorites[0],p=syncAltitudeMenu(base),cacheKey=localPointKey(p);if(localRequest)localRequest.abort();localRequest=new AbortController();let signal=localRequest.signal,cache=localForecastCache.get(cacheKey);
  $('localPlaceName').textContent=p.name;
  if(!force&&cache&&Date.now()-cache.at<15*60000){showLocalWeather(cache.data,p);if(cache.data.daily.time.length<10){$('localWxStatus').hidden=false;$('localWxStatus').textContent='Seulement '+cache.data.daily.time.length+' jours disponibles dans le jeu de données ECMWF.'}return}
  localData=null;$('localNow').textContent='—';$('localAltitude').textContent='';$('localDaily').replaceChildren();$('localHourlyPanel').hidden=true;let status=$('localWxStatus');status.hidden=false;status.textContent='Chargement des prévisions ECMWF…';
@@ -499,12 +518,12 @@ async function loadLocalWeather(force=false){
   // Never combine responses or switch model.
   for(let vars of [[...POINT_VARS,...POINT_PHASE_VARS],[...POINT_VARS,'snowfall_water_equivalent'],[...POINT_VARS,'snowfall'],[...POINT_VARS.filter(k=>!['uv_index','visibility','is_day'].includes(k)),'snowfall_water_equivalent'],POINT_VARS,POINT_VARS.filter(k=>!['uv_index','visibility','is_day'].includes(k)),['temperature_2m','precipitation','cloud_cover','wind_speed_10m','pressure_msl']]){
    let q=new URLSearchParams({latitude:String(p.lat),longitude:String(p.lon),models:POINT_MODEL,hourly:vars.join(','),forecast_days:'11',timezone:'Europe/Paris'});
-   if(Number.isFinite(p.elevation))q.set('elevation',String(p.elevation));
+   if(p.altitudeMode==='native')q.set('elevation','nan');else if(Number.isFinite(p.elevation))q.set('elevation',String(p.elevation));
    try{let resp=await fetch('https://ensemble-api.open-meteo.com/v1/ensemble?'+q,{signal});let raw=await resp.json();if(!resp.ok)throw Error(raw.reason||'HTTP '+resp.status);data=buildPointForecast(raw,p);break}
    catch(e){if(signal.aborted)throw e;lastError=e}
   }
   if(!data)throw lastError||Error('Ensemble indisponible');if(signal.aborted||zone!=='nice')return;
-  localForecastCache.set(p.id,{data,at:Date.now()});while(localForecastCache.size>12)localForecastCache.delete(localForecastCache.keys().next().value);showLocalWeather(data,p);if(data.daily.time.length<10){status.hidden=false;status.textContent='Seulement '+data.daily.time.length+' jours disponibles dans le dernier jeu de données ECMWF. Aucune autre source ajoutée.'}
+  localForecastCache.set(cacheKey,{data,at:Date.now()});while(localForecastCache.size>12)localForecastCache.delete(localForecastCache.keys().next().value);showLocalWeather(data,p);if(data.daily.time.length<10){status.hidden=false;status.textContent='Seulement '+data.daily.time.length+' jours disponibles dans le dernier jeu de données ECMWF. Aucune autre source ajoutée.'}
  }catch(e){if(signal.aborted)return;if(cache){showLocalWeather(cache.data,p);status.hidden=false;status.textContent='Données précédentes · actualisation indisponible'}else status.textContent='Ensemble ECMWF indisponible · actualiser pour réessayer'}
 }
 
@@ -525,7 +544,7 @@ function dayChart(vals,key,highlight=-1,secondary=null,phase=null){
  for(let v=lo;v<=hi+1e-8;v+=step){let yy=y(v);svg+='<path d="M'+L+' '+yy+'H'+(w-R)+'" stroke="var(--line)" stroke-width="1"/><text x="'+(w-R+7)+'" y="'+(yy+4)+'" fill="var(--muted)" font-size="10">'+Math.round(v)+(m.unit==='%'?' %':m.unit==='°C'?'°':'')+'</text>'}
  for(let i of [0,6,12,18]){if(i>=vals.length)continue;let xx=x(i);svg+='<path d="M'+xx+' '+T+'V'+(h-B)+'" stroke="var(--line)" stroke-dasharray="3 3"/><text x="'+xx+'" y="'+(h-10)+'" fill="var(--muted)" font-size="10">'+String(i).padStart(2,'0')+' h</text>'}
  const line=(values,color,area)=>{let result='',segment=[];const flush=()=>{if(!segment.length)return;let d=segment.map((p,j)=>(j?'L':'M')+p[0]+' '+p[1]).join(' ');if(area)result+='<path d="'+d+' L'+segment.at(-1)[0]+' '+(h-B)+' L'+segment[0][0]+' '+(h-B)+' Z" fill="url(#wxArea-'+key+')"/>';result+='<path d="'+d+'" stroke="'+color+'" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>';if(segment.length===1)result+='<circle cx="'+segment[0][0]+'" cy="'+segment[0][1]+'" r="2" fill="'+color+'"/>';segment=[]};values.forEach((v,i)=>{if(Number.isFinite(v))segment.push([x(i),y(v)]);else flush()});flush();return result};
- if(m.bars){for(let i=0;i<vals.length;i++){let v=vals[i];if(Number.isFinite(v)&&v>0){let xx=x(i),bw=Math.max(2,dx*.65),rain=phase?.rain[i],snow=phase?.snow[i],unknown=phase?.unknown[i];let base=0;let parts=[['#45b7d2',Number.isFinite(rain)?rain:0],['#ffffff',Number.isFinite(snow)?snow:0],['#8793a3',Number.isFinite(unknown)?unknown:v]];for(let [fill,amount] of parts){let next=Math.min(v,base+Math.max(0,amount));if(next>base){svg+='<rect x="'+(xx-bw/2)+'" y="'+y(next)+'" width="'+bw+'" height="'+(y(base)-y(next))+'" fill="'+fill+'"/>';base=next}}}}if(secondary)svg+=line(secondary,'#969ca8',false)}
+ if(m.bars){for(let i=0;i<vals.length;i++){let v=vals[i];if(Number.isFinite(v)&&v>0){let xx=x(i),bw=Math.max(2,dx*.65),rain=phase?.rain[i],snow=phase?.snow[i],unknown=phase?.unknown[i];let base=0;let parts=[['#45b7d2',Number.isFinite(rain)?rain:0],['#ffffff',Number.isFinite(snow)?snow:0],['#8793a3',Number.isFinite(unknown)?unknown:v]];for(let [fill,amount] of parts){let next=Math.min(v,base+Math.max(0,amount));if(next>base){svg+='<rect x="'+(xx-bw/2)+'" y="'+y(next)+'" width="'+bw+'" height="'+(y(base)-y(next))+'" fill="'+fill+'"'+(fill==='#ffffff'?' stroke="#8a98ab" stroke-width=".7"':'')+'/>';base=next}}}}if(secondary)svg+=line(secondary,'#969ca8',false)}
  else{svg+=line(vals,'#45b7ca',key!=='precipitation_probability');if(secondary)svg+=line(secondary,'#a4a8b3',false)}
  if(Number.isFinite(vals[highlight])){let xx=x(highlight),yy=y(vals[highlight]);svg+='<path d="M'+xx+' '+T+'V'+(h-B)+'" stroke="var(--muted)" stroke-dasharray="3 3"/><circle cx="'+xx+'" cy="'+yy+'" r="4" fill="'+(m.bars&&phase?.snow[highlight]>phase?.rain[highlight]?'#ffffff':m.bars&&phase?.unknown[highlight]>0?'#8793a3':'#45b7ca')+'" stroke="var(--panel)" stroke-width="2"/>'}
  if(m.bars&&highlight>=0){let xx=Math.max(44,Math.min(w-R-38,x(highlight)));svg+='<rect x="'+(xx-38)+'" y="12" width="76" height="22" rx="5" fill="var(--panel)" stroke="var(--line)"/><text x="'+xx+'" y="27" text-anchor="middle" fill="var(--text)" font-size="12">'+dayNumber(vals[highlight],'mm',2)+'</text>'}
@@ -576,7 +595,7 @@ for(let id of ['dayGraph','dayRisk']){
 
 // ── 12 · Initialisation et événements ──
 function syncLocalWeather(force=false){$('localForecast').hidden=zone!=='nice';if(zone!=='nice'){if(localRequest)localRequest.abort();return}loadLocalPlaces();loadLocalWeather(force)}
-localMenu();$('localPlace').onchange=()=>{localPlaceId=$('localPlace').value;try{localStorage.setItem('meteoAtlas.localPlace',localPlaceId)}catch(e){}loadLocalWeather()};
+localMenu();$('localElevationSelect').onchange=()=>{localAltitudeChoices.set(localPlaceId,$('localElevationSelect').value);loadLocalWeather()};$('localPlace').onchange=()=>{localPlaceId=$('localPlace').value;try{localStorage.setItem('meteoAtlas.localPlace',localPlaceId)}catch(e){}loadLocalWeather()};
 document.querySelectorAll('[data-local-hour]').forEach(b=>b.onclick=()=>{localHourlyMode=b.dataset.localHour;document.querySelectorAll('[data-local-hour]').forEach(x=>x.classList.toggle('active',x===b));showLocalHourly()});
 function step(n){if(!dataset)return;let el=$('hour'),i=Number(el.value);el.value=Math.max(0,Math.min(Number(el.max),i+n));rememberValidity();render()}
 document.querySelectorAll('[data-zone]').forEach(b=>b.onclick=()=>{zone=b.dataset.zone;localView=null;model=model==='ifs'?'ifs':zone==='nice'?'hd':'gfs';if(zone==='nice'&&model==='ifs')field='rain';document.querySelectorAll('[data-zone]').forEach(x=>x.classList.toggle('active',x===b));choices();center();load();syncLocalWeather()});$('model').onchange=()=>{model=$('model').value;if(model==='ifs'&&zone==='nice')field='rain';choices();load()};$('field').onchange=()=>{field=$('field').value;load()};$('refresh').onclick=()=>{selectedValidity=null;load(true);syncLocalWeather(true)};$('infoOpen').onclick=()=>{$('infoDialog').showModal()};$('infoClose').onclick=()=>{$('infoDialog').close()};let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{legend();center();if(dataset)render()},160)});$('hour').oninput=()=>{stop();rememberValidity();render()};$('prev').onclick=()=>{stop();step(-1)};$('next').onclick=()=>{stop();step(1)};$('play').onclick=()=>{if(timer){stop();return}$('play').textContent='Ⅱ Pause';timer=setInterval(()=>{if(dataset?.lazy&&dataset.pending!==undefined)return;let el=$('hour');if(Number(el.value)>=Number(el.max)){el.value=0;rememberValidity();render()}else step(1)},700)};

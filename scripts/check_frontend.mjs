@@ -41,6 +41,12 @@ function validateFrontend(files) {
   const split=[0,1,2,3].map(i=>phases.pointPhase(members,i));
   assert(JSON.stringify(split.map(p=>phases.pointPhaseCode(61,p.rain,p.snow,p.unknown)))==='[75,65,100,101]','Rain/snow classification regression');
   assert(split.every(p=>Math.abs(p.rain+p.snow+p.unknown-2)<1e-8),'Precipitation conservation regression');
+  const altitude=new Function(take(f,'function localPointAtAltitude(','function syncAltitudeMenu(')+';return {localPointAtAltitude,localPointKey}')();
+  const station={id:'auron',elevation:1600,reference:'Village',levels:[1600,1800,2000,2200,2450]};
+  const low=altitude.localPointAtAltitude(station),high=altitude.localPointAtAltitude(station,'2200'),native=altitude.localPointAtAltitude(station,'native'),invalid=altitude.localPointAtAltitude(station,'3000');
+  assert(low.elevation===1600&&high.elevation===2200&&native.altitudeMode==='native'&&native.elevation===undefined&&invalid.elevation===1600,'Station altitude regression');
+  assert(new Set([low,high,native].map(altitude.localPointKey)).size===3,'Altitude cache isolation regression');
+  assert(altitude.localPointAtAltitude({id:'nice'}).altitudeMode==='auto','Automatic elevation regression');
   return 'Frontend checks passed: asset links, syntax, HTML IDs, snow mask and hatching, Nice crop, time intervals, archive values.';
 }
 console.log(validateFrontend(files));
