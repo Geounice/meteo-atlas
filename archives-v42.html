@@ -33,10 +33,10 @@ body{margin:0;background:var(--bg);color:var(--text);font:15px -apple-system,Bli
  #archiveCredits{grid-column:1/-1;margin:0}
  button:hover:not(:disabled),nav a:hover{filter:brightness(.96)}
 }
-</style></head><body><main><header><h1>Météo Atlas</h1><small>Archives et comparaison · V4.4</small></header>
+</style></head><body><main><header><h1>Météo Atlas</h1><small>Archives et comparaison · V4.5</small></header>
 <nav aria-label="Mode"><a href="index.html?v=44">Prévisions</a><button id="archives" class="active">Archives</button><button id="comparison">Comparaison</button></nav>
 <nav aria-label="Zone"><button data-zone="europe">Europe</button><button data-zone="france">France</button><button data-zone="nice" class="active">Nice · 06</button></nav>
-<section class="panel" id="archiveSettings"><div class="grid"><div><label for="field">Paramètre</label><select id="field"></select></div><div id="displayGroup" hidden><label for="display">Visualisation</label><select id="display" disabled><option value="side">Côte à côte</option><option value="swipe">Balayage</option><option value="diff">Écart B − A</option></select></div><div class="group" id="groupA"><strong id="labelA">Date et modèle</strong><label for="dateA">Date UTC</label><input id="dateA" type="date"><label for="modelA">Source</label><select id="modelA"></select></div><div class="group" id="groupB" hidden><strong>Situation B</strong><label for="dateB">Date UTC</label><input id="dateB" type="date"><label for="modelB">Source</label><select id="modelB"></select></div></div><button id="load" class="wide">Télécharger la journée</button><div id="status" class="status" role="status" aria-live="polite"></div><div id="alternatives" hidden></div><p class="note">Téléchargement à la demande, 24 échéances UTC. Grilles échantillonnées pour limiter les appels API ; pas de prétention à la maille native AROME HD. Les archives de prévision ne sont pas des observations.</p></section>
+<section class="panel" id="archiveSettings"><div class="grid"><div><label for="field">Paramètre</label><select id="field"></select></div><div id="displayGroup" hidden><label for="display">Visualisation</label><select id="display" disabled><option value="side">Côte à côte</option><option value="swipe">Balayage</option><option value="diff">Écart B − A</option></select></div><div class="group" id="groupA"><strong id="labelA">Date et modèle</strong><label for="dateA">Date UTC</label><input id="dateA" type="date"><label for="modelA">Source</label><select id="modelA"></select></div><div class="group" id="groupB" hidden><strong>Situation B</strong><label for="dateB">Date UTC</label><input id="dateB" type="date"><label for="modelB">Source</label><select id="modelB"></select></div></div><button id="load" class="wide">Télécharger la journée</button><div id="status" class="status" role="status" aria-live="polite"></div><div id="alternatives" hidden></div><p class="note">Téléchargement à la demande, 24 échéances UTC. Mise en cache locale et reprise automatique en cas de quota minute. Grilles échantillonnées pour limiter les appels API ; pas de prétention à la maille native AROME HD. Les archives de prévision ne sont pas des observations.</p></section>
 <section class="panel" id="results" hidden><div class="maphead"><strong id="title"></strong><small id="hourText"></small></div><div id="archiveLocalTools" hidden><div class="archiveZoomRow"><label><input id="archiveShowCommunes" type="checkbox" checked> Communes</label><div><button id="archiveZoomOut" aria-label="Dézoomer">−</button><button id="archiveZoomHome" aria-label="Cadrage initial">1×</button><button id="archiveZoomIn" aria-label="Zoomer">+</button></div></div><select id="archiveCommune" aria-label="Centrer sur une commune"><option value="">Aller à une commune…</option></select><small id="archiveGeoStatus" role="status"></small></div><div id="maps" class="maprow"><div id="boxA" class="mapbox"><canvas id="canvasA"></canvas><canvas id="swipeCanvas" class="overlay" hidden></canvas><div class="swipe-line" id="swipeLine" hidden></div><div id="stampA" class="stamp"></div></div><div id="boxB" class="mapbox" hidden><canvas id="canvasB"></canvas><div id="stampB" class="stamp"></div></div></div><div id="swipeControl" hidden><label for="swipe">Séparation A / B</label><input id="swipe" type="range" min="0" max="100" value="50"></div><div class="legend" id="legend"></div><div class="ticks" id="ticks"></div><div class="time"><button id="prev">−</button><input id="hour" type="range" min="0" max="23" value="12" aria-label="Heure UTC"><button id="next">+</button><button id="play">▶</button></div><p class="note" id="details"></p></section>
 
 <div id="archiveDesktopEmpty" hidden><div><strong>Carte historique</strong><p>Choisissez une date, un modèle et un paramètre, puis téléchargez la journée.</p></div></div><p class="note" id="archiveCredits">Données météo : <a href="https://open-meteo.com/en/docs/historical-forecast-api">Open-Meteo</a> / Météo-France / ECMWF / NOAA. Limites géographiques Natural Earth et France GeoJSON.</p>
@@ -66,14 +66,64 @@ function archiveUrl(model,date,pts,variable){
  let m=M[model],q=new URLSearchParams({latitude:pts.map(x=>x.lat.toFixed(5)).join(','),longitude:pts.map(x=>x.lon.toFixed(5)).join(','),models:model,hourly:variable,start_date:date,end_date:date,timezone:'GMT',timeformat:'unixtime',elevation:pts.map(()=> 'nan').join(','),cell_selection:'nearest'});
  return (m.archive?'https://archive-api.open-meteo.com/v1/archive':'https://historical-forecast-api.open-meteo.com/v1/forecast')+'?'+q;
 }
-async function archiveBatch(model,date,pts,variable,times,factor,signal){
- let response=await fetch(archiveUrl(model,date,pts,variable),{signal});let raw=await response.json();if(!response.ok||raw.error)throw Error(raw.reason||'HTTP '+response.status);
- let rows=Array.isArray(raw)?raw:[raw];if(rows.length!==pts.length)throw Error('Réponse incomplète du fournisseur');
- return rows.map(row=>parseArchiveRow(row,variable,model,times,factor))
+// Preserve completed batches and pace requests according to their location count.
+const archiveBatchCache=new Map(),archiveQuota=[];
+const archiveQuotaWindow=65000,archiveQuotaBudget=540;
+function archiveSleep(ms,signal){
+ return new Promise((resolve,reject)=>{
+  if(signal.aborted){reject(new DOMException('Aborted','AbortError'));return}
+  let timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve()},ms);
+  function cancel(){clearTimeout(timer);signal.removeEventListener('abort',cancel);reject(new DOMException('Aborted','AbortError'))}
+  signal.addEventListener('abort',cancel,{once:true})
+ })
 }
+async function archiveWait(ms,signal,onWait,message){
+ let end=Date.now()+ms;
+ while(Date.now()<end){let remaining=end-Date.now();onWait?.(message+' · reprise dans '+Math.ceil(remaining/1000)+' s');await archiveSleep(Math.min(1000,remaining),signal)}
+}
+async function archiveReserve(count,signal,onWait){
+ while(true){
+  if(signal.aborted)throw new DOMException('Aborted','AbortError');
+  let now=Date.now();
+  while(archiveQuota.length&&now-archiveQuota[0].at>=archiveQuotaWindow)archiveQuota.shift();
+  if(archiveQuota.reduce((sum,x)=>sum+x.count,0)+count<=archiveQuotaBudget){archiveQuota.push({at:now,count});return}
+  await archiveWait(Math.max(100,archiveQuota[0].at+archiveQuotaWindow-now),signal,onWait,'Quota API : téléchargement en pause')
+ }
+}
+async function archiveBatch(model,date,pts,variable,times,factor,signal,onWait){
+ let url=archiveUrl(model,date,pts,variable),cached=archiveBatchCache.get(url);
+ if(cached&&Date.now()-cached.at<3600000)return cached.rows;
+ for(let attempt=0;;attempt++){
+  await archiveReserve(pts.length,signal,onWait);
+  let response=await fetch(url,{signal}),raw;
+  try{raw=await response.json()}catch(e){if(signal.aborted)throw e;raw={}}
+  let reason=String(raw.reason||'HTTP '+response.status);
+  if(!response.ok||raw.error){
+   if(/daily|hourly|monthly|per day|per hour/i.test(reason)&&/limit|quota/i.test(reason))throw Error('Quota horaire ou journalier Open-Meteo atteint. Les données déjà chargées sont conservées dans cette session.');
+   if(response.status===429||/minutely|rate limit|too many requests/i.test(reason)){
+    if(attempt>=2)throw Error('Quota Open-Meteo toujours atteint après deux tentatives. Les lots déjà téléchargés sont conservés dans cette session.');
+    let retry=response.headers.get('Retry-After'),delay=retry?(Number.isFinite(Number(retry))?Number(retry)*1000:Date.parse(retry)-Date.now()):0;
+    if(Number.isFinite(delay)&&delay>120000)throw Error('Quota Open-Meteo atteint. Réessayez ultérieurement.');
+    await archiveWait(Math.max(65000,Number.isFinite(delay)?delay:0),signal,onWait,'Limite Open-Meteo atteinte');
+    continue
+   }
+   throw Error(reason)
+  }
+  let rows=Array.isArray(raw)?raw:[raw];if(rows.length!==pts.length)throw Error('Réponse incomplète du fournisseur');
+  let parsed=rows.map(row=>parseArchiveRow(row,variable,model,times,factor));
+  archiveBatchCache.set(url,{at:Date.now(),rows:parsed});while(archiveBatchCache.size>100)archiveBatchCache.delete(archiveBatchCache.keys().next().value);
+  return parsed
+ }
+}
+// Retain completed grids across reloads, within a bounded local cache.
+const archiveStoreKey='meteo-atlas-archives-v45';
+function archiveReadStore(){try{return JSON.parse(localStorage.getItem(archiveStoreKey)||'[]')}catch(e){return []}}
+function archiveStored(key){try{let hit=archiveReadStore().find(x=>x.key===key&&Date.now()-x.at<86400000);return hit?.data||null}catch(e){return null}}
+function archiveSave(key,data){try{let rows=archiveReadStore().filter(x=>x.key!==key&&Date.now()-x.at<86400000);rows.push({key,at:Date.now(),data});localStorage.setItem(archiveStoreKey,JSON.stringify(rows.slice(-8)))}catch(e){}}
+
 function sourceError(msg,model,date,k,side){let e=Error(msg);e.archiveUnavailable=true;e.model=model;e.date=date;e.field=k;e.side=side;return e}
-async function retrieve(model,date,z,k,signal,onProgress,side){
- let m=M[model],f=fields[k],key=[model,date,z.b.join(','),z.nx,z.ny,k].join('|');if(cache.has(key))return cache.get(key);
+async function retrieve(model,date,z,k,signal,onProgress,side,onWait){
+ let m=M[model],f=fields[k],key=[model,date,z.b.join(','),z.nx,z.ny,k].join('|');if(cache.has(key))return cache.get(key);let saved=archiveStored(key);if(saved)return saved;
  if(date<m.from)throw sourceError(m.name+' est archivé à partir du '+m.from,model,date,k,side);
  if(!date||date>yesterday)throw Error('Choisis une date passée');
  if(model==='meteofrance_arome_france_hd'&&['z500','t850'].includes(k))throw sourceError('AROME HD ne fournit pas les champs de pression 500/850 hPa',model,date,k,side);
@@ -82,13 +132,13 @@ async function retrieve(model,date,z,k,signal,onProgress,side){
  // Test representative points before spending hundreds of API calls.
  let sample=[pts[Math.floor(z.ny/2)*z.nx+Math.floor(z.nx/2)],pts[Math.floor(z.ny*.25)*z.nx+Math.floor(z.nx*.75)],pts[Math.floor(z.ny*.75)*z.nx+Math.floor(z.nx*.25)]];
  onProgress(0,pts.length);
- let probe=await archiveBatch(model,date,sample,variable,times,f.factor||1,signal);
+ let probe=await archiveBatch(model,date,sample,variable,times,f.factor||1,signal,onWait);
  if(!probe.some(a=>a.some(Number.isFinite)))throw sourceError(m.name+' : aucune valeur de '+f.name.replace(' + pression mer','')+' le '+date+' aux points testés. Le fournisseur ne dispose pas de ce champ pour ces points et cette date.',model,date,k,side);
  for(let start=0;start<pts.length;start+=60){let p=pts.slice(start,start+60);
-  series.push(...await archiveBatch(model,date,p,variable,times,f.factor||1,signal));onProgress(series.length,pts.length)
+  series.push(...await archiveBatch(model,date,p,variable,times,f.factor||1,signal,onWait));onProgress(series.length,pts.length)
  }
  if(!series.some(a=>a.some(Number.isFinite)))throw sourceError(m.name+' : aucune valeur dans la grille',model,date,k,side);
- let d={model,date,z,series,variable};cache.set(key,d);while(cache.size>8)cache.delete(cache.keys().next().value);return d
+ let d={model,date,z,series,variable};cache.set(key,d);archiveSave(key,d);while(cache.size>8)cache.delete(cache.keys().next().value);return d
 }
 function suggestSources(e){
  let box=$('alternatives'),select=$(e.side==='B'?'modelB':'modelA'),candidates=['meteofrance_arpege_europe','meteofrance_arome_france','era5','meteofrance_arome_france_hd'].filter(k=>k!==e.model&&e.date>=M[k].from&&[...select.options].some(o=>o.value===k)&&!(k==='meteofrance_arome_france_hd'&&['z500','t850'].includes(e.field)));
@@ -101,8 +151,9 @@ function suggestSources(e){
 }
 function stop(){if(timer)clearInterval(timer);timer=null;$('play').textContent='▶'}
 $('load').onclick=async()=>{invalidate();let n=serial;controller=new AbortController();let signal=controller.signal,k=$('field').value,z=Z[zone];$('load').disabled=true;try{
- let a=await retrieve($('modelA').value,$('dateA').value,z,k,signal,(i,total)=>{if(n===serial)$('status').textContent=i?'Téléchargement A · '+i+'/'+total+' points':'Vérification de la disponibilité A…'},'A');
- let b=compare?await retrieve($('modelB').value,$('dateB').value,z,k,signal,(i,total)=>{if(n===serial)$('status').textContent=i?'Téléchargement B · '+i+'/'+total+' points':'Vérification de la disponibilité B…'},'B'):null;
+ let onWait=message=>{if(n===serial)$('status').textContent=message};
+ let a=await retrieve($('modelA').value,$('dateA').value,z,k,signal,(i,total)=>{if(n===serial)$('status').textContent=i?'Téléchargement A · '+i+'/'+total+' points':'Vérification de la disponibilité A…'},'A',onWait);
+ let b=compare?await retrieve($('modelB').value,$('dateB').value,z,k,signal,(i,total)=>{if(n===serial)$('status').textContent=i?'Téléchargement B · '+i+'/'+total+' points':'Vérification de la disponibilité B…'},'B',onWait):null;
  if(n!==serial)return;result={a,b,k,z};$('results').hidden=false;$('archiveDesktopEmpty').hidden=true;$('status').textContent='Données chargées · '+(z.nx*z.ny)+' points par situation';draw();
  }catch(e){if(n!==serial||signal.aborted)return;$('status').textContent='Impossible de charger : '+e.message;$('status').classList.add('error');if(e.archiveUnavailable)suggestSources(e)}finally{if(n===serial)$('load').disabled=false}};
 const rgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
