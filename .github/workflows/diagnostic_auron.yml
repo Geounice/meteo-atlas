@@ -1,4 +1,4 @@
-name: Diagnostic Auron - page officielle
+name: Diagnostic GRIB ensemble
 on:
   push:
     branches: [diagnostic-auron-20261212]
@@ -10,29 +10,40 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: pip install playwright
-      - run: python -m playwright install chromium
-      - name: Read public forecast page
-        run: |
-          python - <<'PY'
-          from playwright.sync_api import sync_playwright
-          with sync_playwright() as p:
-              browser=p.chromium.launch(headless=True)
-              page=browser.new_page(locale='fr-FR',timezone_id='Europe/Paris')
-              page.goto('https://meteofrance.com/meteo-montagne/auron/061201',wait_until='domcontentloaded',timeout=40000)
-              page.wait_for_timeout(3000)
-              print('PAGE',page.title(),flush=True)
-              for text in ['Tout refuser','Refuser tout','Continuer sans accepter','Refuser']:
-                  try:
-                      page.get_by_text(text,exact=True).first.click(timeout=1000)
-                      break
-                  except Exception:pass
-              print('INITIAL',page.locator('body').inner_text()[:18000],flush=True)
-              for text in ['Jeudi 17','Jeu. 17','Jeu 17','Jeudi','7 jours']:
-                  try:
-                      page.get_by_text(text,exact=True).first.click(timeout=1200)
-                      page.wait_for_timeout(1000)
-                      print('CLICK',text,page.locator('body').inner_text()[:18000],flush=True)
-                  except Exception:pass
-              browser.close()
+      - uses: actions/checkout@v4
+      - run: pip install numpy requests eccodes ecmwf-opendata
+      - run: |
+          PYTHONPATH=scripts python - <<'PY'
+          import datetime as dt, tempfile, pathlib, numpy as np
+          import local_ensemble as le
+          from eccodes import codes_grib_new_from_file,codes_get,codes_release
+          from ecmwf.opendata import Client
+          run=dt.datetime(2026,12,12,18,tzinfo=dt.timezone.utc)
+          cache={}; prev=None
+          with tempfile.TemporaryDirectory() as td:
+              for h in (3,6):
+                  f=pathlib.Path(td)/f'{h}.grib'
+                  Client(source='ecmwf',model='ifs',resol='0p25').retrieve(date=run.strftime('%Y%m%d'),time=run.hour,stream='enfo',type='pf',levtype='sfc',param='tp',number=list(le.MEMBERS),step=h,target=str(f))
+                  rows=le.read_step(f,run,h,cache)
+                  errors={}
+                  with f.open('rb') as fp:
+                      while (g:=codes_grib_new_from_file(fp)) is not None:
+                          try:
+                              n=codes_get(g,'perturbationNumber')
+                              u=codes_get(g,'units')
+                              try: err=float(codes_get(g,'packingError'))*(1000 if u=='m' else 1)
+                              except Exception as e: print('PACKING ERROR KEY',str(e));raise
+                              errors[n]=err
+                          finally:codes_release(g)
+                  print('STEP',h,'ERROR RANGE MM',min(errors.values()),max(errors.values()),flush=True)
+                  if prev:
+                      old,olde=prev
+                      negatives=bad=0;worst=0;details=[]
+                      for n,(start,a) in rows.items():
+                          v=a if start==3 else a-old[n][1]
+                          tol=errors[n]+(olde[n] if start!=3 else 0)
+                          negatives+=int(np.sum(v<0));bad+=int(np.sum(v < -tol-1e-8));worst=min(worst,float(v.min()))
+                          if np.any(v<-.05):details.append((n,start,float(v.min()),tol))
+                      print('RESULT',dict(negative=negatives,outside_error=bad,worst=worst,examples=details[:12]),flush=True)
+                  prev=(rows,errors)
           PY
