@@ -1,4 +1,4 @@
-name: Diagnostic GRIB ensemble
+name: Validation de la correction GRIB
 on:
   push:
     branches: [diagnostic-auron-20261212]
@@ -11,39 +11,25 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 6c95e85cd585d173c3b62ffb489ce202b7f9ef1e
       - run: pip install numpy requests eccodes ecmwf-opendata
+      - run: python scripts/local_ensemble.py --test
       - run: |
           PYTHONPATH=scripts python - <<'PY'
           import datetime as dt, tempfile, pathlib, numpy as np
           import local_ensemble as le
-          from eccodes import codes_grib_new_from_file,codes_get,codes_release
           from ecmwf.opendata import Client
           run=dt.datetime(2026,12,12,18,tzinfo=dt.timezone.utc)
-          cache={}; prev=None
+          cache={}; prev={}; prev_h=0
           with tempfile.TemporaryDirectory() as td:
               for h in (3,6):
                   f=pathlib.Path(td)/f'{h}.grib'
                   Client(source='ecmwf',model='ifs',resol='0p25').retrieve(date=run.strftime('%Y%m%d'),time=run.hour,stream='enfo',type='pf',levtype='sfc',param='tp',number=list(le.MEMBERS),step=h,target=str(f))
                   rows=le.read_step(f,run,h,cache)
-                  errors={}
-                  with f.open('rb') as fp:
-                      while (g:=codes_grib_new_from_file(fp)) is not None:
-                          try:
-                              n=codes_get(g,'perturbationNumber')
-                              u=codes_get(g,'units')
-                              try: err=float(codes_get(g,'packingError'))*(1000 if u=='m' else 1)
-                              except Exception as e: print('PACKING ERROR KEY',str(e));raise
-                              errors[n]=err
-                          finally:codes_release(g)
-                  print('STEP',h,'ERROR RANGE MM',min(errors.values()),max(errors.values()),flush=True)
-                  if prev:
-                      old,olde=prev
-                      negatives=bad=0;worst=0;details=[]
-                      for n,(start,a) in rows.items():
-                          v=a if start==3 else a-old[n][1]
-                          tol=errors[n]+(olde[n] if start!=3 else 0)
-                          negatives+=int(np.sum(v<0));bad+=int(np.sum(v < -tol-1e-8));worst=min(worst,float(v.min()))
-                          if np.any(v<-.05):details.append((n,start,float(v.min()),tol))
-                      print('RESULT',dict(negative=negatives,outside_error=bad,worst=worst,examples=details[:12]),flush=True)
-                  prev=(rows,errors)
+                  result,quality=le.incremental(rows,prev,prev_h)
+                  assert np.asarray(result).shape==(50,80)
+                  assert np.isfinite(result).all() and np.min(result)>=0
+                  print('VALIDATED',h,quality,flush=True)
+                  prev,prev_h=rows,h
           PY
