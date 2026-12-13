@@ -16,7 +16,7 @@ Application web statique de cartographie météorologique pour Safari, mobile et
 | `scripts/full_runs.py` | Publication des prévisions par run et échéance |
 | `scripts/ifs_phase.py` | Publication indépendante du type de précipitations ECMWF |
 | `scripts/native_models.py`, `scripts/arome.py`, `scripts/gfs.py` | Décodage et solutions de secours GRIB |
-| `scripts/local_ensemble.py` | Données locales d'ensemble |
+| `scripts/local_ensemble.py` | Extraction expérimentale de l'ensemble natif (exécution manuelle uniquement ; non utilisée par le panneau météo) |
 | `.github/workflows/` | Téléchargements automatisés et vérifications |
 
 Les branches de données (`runs-*`, `phase-ifs-*`, `native-*` et les anciennes branches de secours) sont distinctes du code de l'application. Ne pas les supprimer lors d'un nettoyage de la branche main.
@@ -31,6 +31,10 @@ node scripts/check_frontend.mjs
 ```
 
 Ouvrir http://localhost:8000/. Le site récupère les données sur les services externes et les branches de publication. Les fichiers JavaScript sont chargés à la fin de leur page : conserver cet ordre. Les paramètres de version des URL d'assets permettent de limiter les problèmes de cache Safari.
+
+## Prévisions locales
+
+Le panneau météo interroge directement l'API ensemble Open-Meteo (`ecmwf_ifs025_ensemble`). Le workflow expérimental `local_ensemble.yml` n'alimente ni ce panneau ni les cartes ; son exécution automatique est désactivée. Le script reste disponible pour des tests manuels et continue de rejeter les cumuls incohérents au lieu de publier des précipitations négatives ou artificiellement corrigées. Les workflows de cartes GRIB et de phase des précipitations restent actifs.
 
 ## Précautions
 

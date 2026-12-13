@@ -1,12 +1,8 @@
 name: ECMWF - ensemble local run unique
+# Experimental native ensemble archive, not used by the current frontend.
+# Manual execution only until accumulation consistency has been resolved.
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - scripts/local_ensemble.py
-      - .github/workflows/local_ensemble.yml
-  schedule:
-    - cron: '20 0,6,12,18 * * *'
 permissions:
   contents: write
 concurrency:
