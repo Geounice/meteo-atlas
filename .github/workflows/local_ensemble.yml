@@ -1,6 +1,6 @@
 name: ECMWF - ensemble local run unique
 # Experimental native ensemble archive, not used by the current frontend.
-# Manual execution only until accumulation consistency has been resolved.
+# Manual execution until a complete corrected run has been validated.
 on:
   workflow_dispatch:
 permissions:
@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install numpy requests eccodes ecmwf-opendata
-      - run: python -m py_compile scripts/local_ensemble.py
+      - run: python -m py_compile scripts/local_ensemble.py && python scripts/local_ensemble.py --test
       - run: python scripts/local_ensemble.py
       - name: Publish validated single run
         env:

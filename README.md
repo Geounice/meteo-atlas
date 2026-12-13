@@ -34,7 +34,7 @@ Ouvrir http://localhost:8000/. Le site récupère les données sur les services 
 
 ## Prévisions locales
 
-Le panneau météo interroge directement l'API ensemble Open-Meteo (`ecmwf_ifs025_ensemble`). Le workflow expérimental `local_ensemble.yml` n'alimente ni ce panneau ni les cartes ; son exécution automatique est désactivée. Le script reste disponible pour des tests manuels et continue de rejeter les cumuls incohérents au lieu de publier des précipitations négatives ou artificiellement corrigées. Les workflows de cartes GRIB et de phase des précipitations restent actifs.
+Le panneau météo interroge directement l'API ensemble Open-Meteo (`ecmwf_ifs025_ensemble`). Le workflow expérimental `local_ensemble.yml` n'alimente ni ce panneau ni les cartes ; son exécution automatique est désactivée. Le script utilise la clé ecCodes `packingError` pour calculer la borne d'erreur de chaque différence de cumuls. Les différences positives ou négatives indiscernables du bruit d'encodage sont ramenées à zéro et comptabilisées dans les métadonnées de qualité. Les diminutions dépassant cette borne et les intervalles incohérents bloquent la publication ; les quantités positives directement fournies sont conservées. Les workflows de cartes GRIB et de phase des précipitations restent actifs.
 
 ## Précautions
 

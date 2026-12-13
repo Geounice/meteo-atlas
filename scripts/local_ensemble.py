@@ -6,6 +6,7 @@ import gzip
 import json
 import pathlib
 import tempfile
+import sys
 import numpy as np
 import requests
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
@@ -43,6 +44,7 @@ def read_step(file,run,h,cache):
                 n=int(codes_get(g,"perturbationNumber"))
                 if n not in MEMBERS:continue
                 start=int(codes_get(g,"startStep"))
+                if codes_get(g,"stepUnits") not in (1,"h"):raise ValueError("Non-hourly GRIB interval")
                 if not 0<=start<h:raise ValueError("Invalid accumulation")
                 sig=tuple(codes_get(g,k) for k in ("Ni","Nj","latitudeOfFirstGridPointInDegrees","longitudeOfFirstGridPointInDegrees","scanningMode"))
                 if sig not in cache:
@@ -56,24 +58,61 @@ def read_step(file,run,h,cache):
                     cache[sig]=ix
                 a=codes_get_array(g,"values")[cache[sig]].astype(np.float64)
                 units=str(codes_get(g,"units"))
-                if units=="m":a*=1000
-                elif "kg" not in units:raise ValueError("Unknown precip units "+units)
-                if not np.all(np.isfinite(a)) or np.any(a<-.01) or np.any(a>1e5):raise ValueError("Invalid values")
+                if units=="m":factor=1000
+                elif "kg" in units or units=="mm":factor=1
+                else:raise ValueError("Unknown precip units "+units)
+                a*=factor
+                error=float(codes_get(g,"packingError"))*factor
+                if not np.isfinite(error) or error<0:raise ValueError("Invalid GRIB packingError")
+                if not np.all(np.isfinite(a)) or np.any(a < -error-1e-8) or np.any(a>1e5):raise ValueError("Invalid cumulative values")
                 if n in out:raise ValueError("Duplicate member")
-                out[n]=(start,a)
+                out[n]=(start,a,error)
             finally:codes_release(g)
     if set(out)!=set(MEMBERS):raise ValueError(f"Only {len(out)} members")
     return out
+def interval_values(current,previous,prev_h):
+    """Use per-message packing bounds (mm), not a fixed arbitrary tolerance."""
+    start,a,error=current
+    direct=start==prev_h
+    if direct:
+        v=a.copy()
+        tolerance=error
+    elif previous is not None and previous[0]==start:
+        v=a-previous[1]
+        tolerance=error+previous[2]
+    else:
+        raise ValueError("Cannot derive precipitation interval with matching accumulation start")
+    if np.any(v < -tolerance-1e-8):
+        raise ValueError(f"Accumulation decreases outside packing bounds: min={v.min():.6f} mm, bound={tolerance:.6f} mm")
+    # Positive differences within the error bounds may also be artefacts.
+    # Preserve positive directly supplied interval amounts.
+    uncertain=(v<0) if direct else ((v!=0)&(np.abs(v)<=tolerance+1e-8))
+    count=int(np.sum(uncertain))
+    return np.round(np.where(uncertain,0,v),3),count,tolerance
+
 def incremental(current,previous,prev_h):
-    rows=[]
+    rows=[]; corrected=0; max_bound=0.
+    if set(current)!=set(MEMBERS):raise ValueError("Incomplete member set")
     for n in MEMBERS:
-        start,a=current[n]
-        if start==prev_h:v=a
-        elif n in previous and previous[n][0]==start:v=a-previous[n][1]
-        else:raise ValueError("Cannot derive exact precipitation interval")
-        if np.any(v<-.05):raise ValueError("Accumulation decreases")
-        rows.append(np.round(np.maximum(v,0),3).tolist())
-    return rows
+        try:
+            v,count,bound=interval_values(current[n],previous.get(n),prev_h)
+        except ValueError as e:
+            raise ValueError(f"Member {n}, interval starting H+{prev_h}: {e}") from e
+        rows.append(v.tolist());corrected+=count;max_bound=max(max_bound,bound)
+    return rows,{"packing_zeroed":corrected,"max_packing_bound_mm":round(max_bound,8)}
+
+def self_test():
+    a=np.array([2.5,2.52,4.0])
+    b=np.array([2.5625,2.5,3.0])
+    v,n,tol=interval_values((0,a,.0625),(0,b,.03125),3)
+    assert np.allclose(v,[0,0,1]) and n==2 and abs(tol-.09375)<1e-8
+    v,n,tol=interval_values((3,np.array([0.,.02,1.]),.0625),None,3)
+    assert np.allclose(v,[0,.02,1]) and n==0
+    for current,previous in [((0,np.array([1.]),.01),(0,np.array([2.]),.01)),((1,np.array([2.]),.01),(0,np.array([1.]),.01))]:
+        try:interval_values(current,previous,3)
+        except ValueError:pass
+        else:raise AssertionError("Invalid accumulation accepted")
+    print("Packing bounds, direct intervals, positive/negative noise and invalid intervals: OK",flush=True)
 def main():
     old=old_run();client=Client(source="ecmwf",model="ifs",resol="0p25")
     with tempfile.TemporaryDirectory() as td:
@@ -94,9 +133,10 @@ def main():
             client.retrieve(date=run.strftime("%Y%m%d"),time=run.hour,stream="enfo",type="pf",levtype="sfc",param="tp",number=list(MEMBERS),step=h,target=str(target))
             current=read_step(target,run,h,cache)
             target.unlink()
-            intervals.append({"start":prev_h,"end":h,"values":incremental(current,previous,prev_h)})
+            values,quality=incremental(current,previous,prev_h)
+            intervals.append({"start":prev_h,"end":h,"values":values,"quality":quality})
             previous=current;prev_h=h
-            print(run,h,"50 members",flush=True)
+            print(run,h,"50 members",quality,flush=True)
         stamp=int(run.timestamp());grid={"b":B,"nx":10,"ny":8}
         OUT.mkdir(exist_ok=True)
         path=f"{stamp}.json.gz"
@@ -104,4 +144,6 @@ def main():
         with gzip.open(OUT/path,"wt",compresslevel=5) as f:json.dump(data,f,separators=(",",":"),allow_nan=False)
         (OUT/"manifest.json").write_text(json.dumps({"version":1,"run":stamp,"path":path,"lastHour":prev_h,"members":50,"resolution":.25}))
         print("Validated single IFS ensemble run",run,prev_h,flush=True)
-if __name__=="__main__":main()
+if __name__=="__main__":
+    if "--test" in sys.argv:self_test()
+    else:main()
