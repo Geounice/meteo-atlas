@@ -7,6 +7,7 @@ Application web statique de cartographie météorologique pour Safari, mobile et
 | Fichier | Responsabilité |
 | --- | --- |
 | `index.html` | Structure des prévisions |
+| `assets/atlas.css` | Navigation commune, thèmes clair et sombre et marges de sécurité pour iOS |
 | `assets/forecast.css` | Styles des prévisions, mobile et ordinateur |
 | `assets/forecast.js` | Modèles, catalogues GRIB, interpolation, cartographie, zoom, prévisions locales et graphiques |
 | `archives-v42.html` | Structure des archives et comparaisons |
@@ -31,6 +32,22 @@ node scripts/check_frontend.mjs
 ```
 
 Ouvrir http://localhost:8000/. Le site récupère les données sur les services externes et les branches de publication. Les fichiers JavaScript sont chargés à la fin de leur page : conserver cet ordre. Les paramètres de version des URL d'assets permettent de limiter les problèmes de cache Safari.
+
+## Contrôle des précipitations ECMWF
+
+Sur les cartes IFS, `rain` contient le cumul total et `snowwe` la neige en équivalent eau. Les deux champs sont exprimés en mm. Les runs de 00 et 12 UTC comprennent 84 intervalles jusqu’à H+360, de 3 h jusqu’à H+144 puis de 6 h. Les runs de 06 et 18 UTC conservent 30 intervalles de 3 h jusqu’à H+90. H+0 est l’origine du calcul. Les valeurs horaires sur la carte sont des estimations réparties sur chaque intervalle.
+
+Le calcul utilise un intervalle direct ou deux cumuls de même origine aux bornes prévues. La tolérance de chaque différence est la somme des deux erreurs d’encodage GRIB (`packingError`) converties en mm. Seules les petites valeurs négatives comprises dans cette tolérance passent à zéro. Une maille absente ou incohérente reste indisponible. Les compteurs et les bornes figurent dans `quality` pour chaque grille. Une grille entièrement inutilisable ou un intervalle manquant bloque le remplacement du run complet.
+
+La phase instantanée `ptype` décrit la fin de l’intervalle. Elle doit correspondre au run, à la grille et à l’échéance. L’aperçu `near` peut être partiel. L’étape `all` doit couvrir les deux zones et toutes les échéances. Une échéance de précipitations absente du manifeste reste visible sur le curseur avec une mention d’indisponibilité.
+
+Les contrôles suivants s’exécutent hors ligne après installation de `numpy`, `requests`, `eccodes` et `ecmwf-opendata`.
+
+```sh
+python3 -m unittest discover -s scripts -p 'test_ifs*.py' -b
+python3 scripts/full_runs.py test
+node scripts/check_frontend.mjs
+```
 
 ## Prévisions locales
 

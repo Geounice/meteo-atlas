@@ -21,6 +21,32 @@ def plan(model,cycle):
     if model=="ifs":return list(range(0,145,3))+list(range(150,361,6)) if cycle in (0,12) else list(range(0,91,3))
     if model=="arpege":return list(range(103))
     return list(range(52))
+
+def validate_ifs_precipitation(manifest, run, require_snow=False):
+    """Validate exact endpoints and interval lengths, independently for each grid."""
+    steps = plan("ifs", run.hour)
+    stamp = int(run.timestamp())
+    if (manifest.get("version") != 1 or manifest.get("model") != "ifs"
+            or manifest.get("run") != stamp or manifest.get("target_hours") != steps[-1]
+            or set(manifest.get("zones", {})) != {"france", "europe"}):
+        raise ValueError("IFS precipitation run, horizon or zones mismatch")
+    expected = {h: h - prev for prev, h in zip(steps, steps[1:])}
+    for zone, data in manifest["zones"].items():
+        for field in (("rain", "snowwe") if require_snow else ("rain",)):
+            entry = data.get("fields", {}).get(field, {})
+            if entry.get("keys") != [field] or not data.get("grid"):
+                raise ValueError(f"{zone}: missing IFS {field} or grid")
+            seen = set()
+            for row in entry.get("leads", []):
+                h = row.get("h")
+                if (type(h) is not int or h not in expected or h in seen
+                        or row.get("hours") != expected[h]
+                        or row.get("path") != f"{stamp}/{zone}/{field}/{h:03d}.bin.gz"):
+                    raise ValueError(f"{zone}: invalid or duplicate IFS {field} lead {row}")
+                seen.add(h)
+            if seen != set(expected):
+                raise ValueError(f"{zone}: missing IFS {field} leads {sorted(set(expected) - seen)}")
+
 def candidates(cycle):
     now=dt.datetime.now(UTC)
     hours={"auto":(0,6,12,18),"long":(0,12),"short":(6,18)}[cycle]
@@ -52,6 +78,7 @@ class Publisher:
         row={"h":int(h),"path":path}
         if duration:row["hours"]=int(duration)
         entry["leads"].append(row)
+        return row
     def finish(self,old):
         core=("t2",) if self.model in ("arome","hd") else ("z500","pressure","t850","t2")
         for zone,z in self.manifest["zones"].items():
@@ -60,6 +87,7 @@ class Publisher:
             if not all(len(z["fields"].get(k,{}).get("leads",[]))>=3 for k in core):raise ValueError(f"{zone}: missing core")
         expected={"nice"} if self.model in ("arome","hd") else {"europe","france"}
         if set(self.manifest["zones"])!=expected:raise ValueError("Incomplete zones")
+        if self.model=="ifs":validate_ifs_precipitation(self.manifest, self.run, require_snow=True)
         if self.model in ("gfs","ifs"):
             for z in self.manifest["zones"].values():
                 for k in core:
@@ -74,9 +102,15 @@ class Publisher:
         OUT.mkdir(exist_ok=True)
         (OUT/"manifest.json").write_text(json.dumps(self.manifest,separators=(",",":")))
         print("Validated",self.model,self.run,[(z,max(x["h"] for x in v["fields"]["t2"]["leads"])) for z,v in self.manifest["zones"].items()],flush=True)
-def ready(old,run,steps):
+def ready(old,run,steps,model=None):
     if old.get("run",0)>int(run.timestamp()):return True
     if old.get("run")!=int(run.timestamp()):return False
+    if (model or old.get("model"))=="ifs":
+        try:
+            validate_ifs_precipitation(old, run, require_snow=True)
+        except ValueError as exc:
+            print("Retry incomplete IFS forecast:", exc, flush=True)
+            return False
     return bool(old.get("zones")) and all(max((x["h"] for x in z["fields"].get("t2",{}).get("leads",[])),default=-1)>=steps[-1] for z in old["zones"].values())
 def fields_from_decoder(dec,pub):
     for zone,d in dec.data.items():
@@ -88,6 +122,12 @@ def fields_from_decoder(dec,pub):
             keys=["z500","pressure","t500"] if k=="z500" else ["wind","u10","v10"] if k=="wind" else [k]
             for h in sorted(set.intersection(*(set(d.get(p,{})) for p in keys))):
                 pub.add(zone,k,grid,h,{p:d[p][h] for p in keys})
+        if dec.model == "ifs":
+            for k in ("rain", "snowwe"):
+                for h, hours, values, quality in dec.ifs_intervals(zone, k):
+                    row = pub.add(zone, k, grid, h, {k: values}, hours)
+                    row["quality"] = quality
+            continue
         for k in ("rain","liquid","snowwe"):
             series=dec.acc.get((zone,k),{})
             if not series:continue
@@ -136,6 +176,33 @@ def french(model,cycle,old):
                 print("Optional package failed",pack,e,flush=True)
         pub=Publisher(model,run,steps[-1]);pub.manifest["package_signature"]=signature;fields_from_decoder(dec,pub);pub.finish(old);return
     print("No public package for cycle",model,cycle,flush=True)
+def recover_ifs_fields(dec, batch, target):
+    """Request only missing messages. A successful retrieval can omit indices."""
+    from ecmwf.opendata import Client
+    for param, field in (("tp", "rain"), ("sf", "snowwe"), ("10fg3", "gust")):
+        for source in (("ecmwf",) if field == "gust" else ("google", "aws")):
+            if field == "gust":
+                # Some IFS files name the 3-hour gust 10fg3 instead of 10fg.
+                missing = [h for h in batch if 0 < h <= 144 and h not in dec.data["europe"].get(field, {})]
+            else:
+                available = set.intersection(*(
+                    {h for _, h in dec.acc.get((z, field), {})} for z in dec.zones))
+                missing = [h for h in batch if h > 0 and h not in available]
+            if not missing:
+                break
+            print("Retry IFS", param, missing, source, flush=True)
+            try:
+                Client(source=source, model="ifs", resol="0p1").retrieve(
+                    date=dec.run.strftime("%Y%m%d"), time=dec.run.hour, type="fc",
+                    step=missing, levtype="sfc", param=param, target=str(target))
+            except Exception as exc:
+                print("IFS retry unavailable", source, param, missing, exc, flush=True)
+                target.unlink(missing_ok=True)
+                continue
+            with target.open("rb") as f:
+                dec.read(f)
+            target.unlink()
+
 def ifs(cycle,old):
     from ecmwf.opendata import Client
     client=Client(source="ecmwf",model="ifs",resol="0p1")
@@ -143,13 +210,16 @@ def ifs(cycle,old):
     run=None
     for cand in candidates(cycle):
         steps=plan("ifs",cand.hour)
-        if ready(old,cand,steps) and (old.get('run',0)>int(cand.timestamp()) or old.get('snow_attempted')):return
+        if ready(old,cand,steps,"ifs"):return
         try:
             with tempfile.TemporaryDirectory() as td:
                 p=pathlib.Path(td)/"probe.grib2"
                 client.retrieve(date=cand.strftime("%Y%m%d"),time=cand.hour,type="fc",step=steps[-1],levtype="sfc",param="msl",target=str(p))
             run=cand;break
-        except Exception as e:print("Run not complete",cand,e,flush=True)
+        except Exception as e:
+            if old.get("run") == int(cand.timestamp()):
+                raise RuntimeError(f"Unable to repair incomplete IFS run {cand}") from e
+            print("Run not complete",cand,e,flush=True)
     if run is None:return
     dec=nm.Decoder("ifs",run,steps)
     with tempfile.TemporaryDirectory() as td:
@@ -164,8 +234,9 @@ def ifs(cycle,old):
                     with p.open("rb") as f:dec.read(f)
                 except Exception as e:
                     if lev=="pl" or "2t" in params:raise
-                    print("Optional IFS fields unavailable",params,e,flush=True)
+                    print("IFS fields unavailable in primary batch",params,e,flush=True)
                 finally:p.unlink(missing_ok=True)
+            recover_ifs_fields(dec, batch, p)
     pub=Publisher("ifs",run,steps[-1]);pub.manifest["snow_attempted"]=True;fields_from_decoder(dec,pub);pub.finish(old)
 def gfs_run(cycle,old):
     steps=plan("gfs",cycle);run=None

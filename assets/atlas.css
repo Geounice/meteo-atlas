@@ -1,0 +1,95 @@
+/* Shared shell, including Safari's safe areas in standalone mode. */
+*{box-sizing:border-box}
+:root{
+ color-scheme:light;--text:#fff;--muted:#e0edff;--accent:#b4edff;--line:#dfedff38;
+ --panel:#164d80;--glass:rgba(16,60,106,.57);--soft:#ecf6ff21;--press:#eff9ff38;
+ --track:#001b412e;--shadow:0 10px 32px #12395b21,inset 0 1px 0 #ffffff17;
+ --active:#fff;--ink:#155798;--nav:#eef6ffef;--nav-ink:#425f7d;--nav-active:#076acf;
+ --sky:#2164ab;--sky-mid:#539bd2;--sky-base:#2e6e9f;
+ --wxmoon:#fff4c4;--wxcloud:#f7fbff;--wxrain:#a4f0ff;--gap:12px;
+ --bottom:env(safe-area-inset-bottom,0px);--edge:max(14px,env(safe-area-inset-left),env(safe-area-inset-right));
+ --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Arial,sans-serif;
+ -webkit-text-size-adjust:100%;font-family:var(--font);font-size:16px
+}
+@media(prefers-color-scheme:dark){
+ :root{color-scheme:dark;--sky:#0d1c37;--sky-mid:#244c79;--sky-base:#0e223c;--panel:#172c48;
+  --glass:#0c1d37a8;--soft:#e1eeff1a;--muted:#c5d5ed;--line:#e6eeff28;--shadow:0 10px 30px #040d241f,inset 0 1px 0 #ffffff0a;
+  --active:#e0efff;--ink:#123b68;--nav:#102540ee;--nav-ink:#c4d2e6;--nav-active:#8cd7ff;--track:#050e2b69}
+}
+html{min-height:100%;background:var(--sky);scroll-padding-bottom:calc(106px + var(--bottom))}
+body{margin:0;color:var(--text);min-height:100vh;min-height:100dvh;font-size:15px;line-height:1.32;isolation:isolate;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+ background:radial-gradient(110% 63% at 92% 39%,#b1eaff38 0%,transparent 65%),radial-gradient(92% 55% at -8% 85%,#a1cbff30,transparent 70%),linear-gradient(166deg,var(--sky),var(--sky-mid) 56%,var(--sky-base))}
+main{max-width:680px;margin:auto;padding:calc(10px + env(safe-area-inset-top)) var(--edge) calc(96px + var(--bottom))}
+[hidden]{display:none!important}
+a{color:inherit}
+h1,h2,h3,p{margin:0}
+small,.muted,.note{font-size:12px;color:var(--muted);line-height:1.45}
+.note{margin-top:12px;line-height:1.55}
+button,select,input{font:inherit;color:inherit;min-width:0;margin:0}
+button,a,input,select,summary,label{-webkit-tap-highlight-color:transparent}
+button,a,summary,select{cursor:pointer;touch-action:manipulation}
+button,select,input[type=date]{-webkit-appearance:none;appearance:none;background:var(--soft);border:0;border-radius:14px;padding:0 12px;min-height:44px}
+button{font-weight:550;transition:background .16s ease,transform .15s ease}
+button:active:not(:disabled),.atlas-mode a:active{transform:scale(.97)}
+button:disabled,select:disabled,input:disabled{opacity:.42;cursor:default}
+a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,.picker:focus-within{outline:3px solid #ffd379;outline-offset:2px}
+select,input[type=date]{width:100%;font-size:16px;max-width:100%;display:block}
+select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding-right:32px;text-overflow:ellipsis}
+option,optgroup{background:Canvas;color:CanvasText}
+input[type=range]{width:100%;height:44px;display:block;padding:0;accent-color:var(--active);cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.symbol{width:22px;height:22px;display:block;flex-shrink:0;pointer-events:none}
+header,.head-actions,h1,.segment,.segments,.atlas-mode,.atlas-mode>*{display:flex;align-items:center}
+header{justify-content:space-between;margin-bottom:var(--gap);gap:10px}
+h1{font-size:26px;font-weight:690;letter-spacing:-1px;line-height:1.1;gap:9px}
+.brand{width:39px;height:34px;filter:drop-shadow(0 2px 6px #00244921)}
+.head-actions{gap:7px}
+.round,#layersOpen{border-radius:50%;width:44px;height:44px;padding:0;display:grid;place-items:center;box-shadow:inset 0 0 0 1px #ffffff18}
+.atlas-mode{
+ position:fixed;z-index:200;bottom:calc(10px + var(--bottom));left:50%;transform:translateX(-50%);
+ width:min(480px,calc(100% - var(--edge) * 2));border-radius:36px;padding:5px;
+ background:var(--nav);color:var(--nav-ink);box-shadow:0 5px 25px #0e2d5926,inset 0 0 0 1px var(--line);
+ -webkit-backdrop-filter:saturate(170%) blur(25px);backdrop-filter:saturate(170%) blur(25px)
+}
+.atlas-mode>*{flex:1;flex-direction:column;justify-content:center;text-decoration:none;padding:5px 1px;min-height:55px;gap:3px;border-radius:29px;font-size:11px;letter-spacing:-.08px;font-weight:580;background:transparent;color:inherit;white-space:nowrap}
+.atlas-mode .symbol{width:24px;height:24px}
+.atlas-mode .active{color:var(--nav-active);background:#4f9bdc25;font-weight:680}
+.atlas-mode .active .symbol{stroke-width:2.1}
+.segments{padding:3px;border-radius:24px;gap:2px;background:#082d5c40;box-shadow:inset 0 0 0 1px #ffffff1a}
+.segments button{background:transparent;flex:1;padding:0 4px;line-height:1.15;min-height:38px;position:relative;border-radius:21px;font-size:14px;font-weight:570}
+.segments button:after{content:"";position:absolute;inset:-3px 0}
+.segments .active{background:var(--active);color:var(--ink);box-shadow:0 2px 5px #00234827;font-weight:680}
+.panel,.glass,#archiveDesktopEmpty{background:var(--glass);border-radius:24px;box-shadow:var(--shadow);overflow:hidden}
+#play .pause-icon,#play[aria-pressed=true] .play-icon{display:none}
+#play[aria-pressed=true] .pause-icon{display:block}
+@media(max-width:370px){
+ :root{--edge:max(10px,env(safe-area-inset-left),env(safe-area-inset-right));--gap:9px}
+ h1{font-size:23px}
+ .atlas-mode>*{font-size:10px;min-height:51px}
+}
+@media(min-width:1000px){
+ :root{--gap:16px;--edge:max(28px,env(safe-area-inset-left),env(safe-area-inset-right))}
+ html{scroll-padding-bottom:18px}
+ main{max-width:1480px;display:grid;align-items:start;gap:var(--gap);padding-top:calc(18px + env(safe-area-inset-top));padding-bottom:30px}
+ header{grid-column:1/-1;grid-row:1;min-height:54px;margin-bottom:0}
+ .atlas-mode{grid-column:1/-1;grid-row:1;position:relative;inset:auto;transform:none;width:auto;justify-self:center;gap:4px;padding:4px;background:#0b325f45;color:#fff;box-shadow:inset 0 0 0 1px var(--line);backdrop-filter:none}
+ .atlas-mode>*{flex:none;padding:0 17px;gap:8px;min-height:44px;flex-direction:row;font-size:14px}
+ .atlas-mode .active{background:var(--active);color:var(--ink)}
+ .atlas-mode .symbol{width:19px;height:19px}
+ .segments button{min-height:40px}
+}
+@media(hover:hover){button:hover:not(:disabled):not(.active),.atlas-mode a:hover{background-color:var(--press)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+/* Keep the home indicator clear when Safari changes the viewport height. */
+@media(max-width:999px){
+ body::after{content:"";position:fixed;inset:auto 0 0;z-index:190;pointer-events:none;height:calc(86px + var(--bottom));background:linear-gradient(transparent,var(--sky-base) 85%)}
+}
+@media(max-width:520px) and (max-height:765px){
+ :root{--gap:8px}
+ main{padding-top:calc(7px + env(safe-area-inset-top))}
+ .atlas-mode{bottom:calc(6px + var(--bottom));padding:4px}
+ .atlas-mode>*{min-height:47px;gap:2px;padding:3px 1px}
+ .atlas-mode .symbol{width:21px;height:21px}
+ body::after{height:calc(69px + var(--bottom))}
+}

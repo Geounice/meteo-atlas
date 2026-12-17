@@ -12,10 +12,26 @@ $('dateA').value='2023-10-20';$('dateB').value='2024-10-17';for(let id of ['date
 for(let [k,f] of Object.entries(fields)){let o=new Option(f.name.replace(' + pression mer',''),k);$('field').append(o)}$('field').value='rain';
 
 // ── 02 · Modes archives et comparaison ──
-function setMode(v){compare=v;document.title='Météo Atlas · '+(v?'Comparaison':'Archives');$('displayGroup').hidden=!v;$('labelA').textContent=v?'Situation A':'Date et modèle';$('groupA').classList.toggle('full',!v);$('field').parentElement.classList.toggle('full',!v);$('archives').classList.toggle('active',!v);$('comparison').classList.toggle('active',v);$('groupB').hidden=!v;$('display').disabled=!v;$('load').textContent=v?'Télécharger et comparer':'Télécharger la journée';invalidate()}
+function setMode(v){
+ compare=v;
+ $('modeTitle').textContent=v?'Comparer deux situations':'Retrouver une journée';
+ $('archiveTag').textContent=v?'Comparaison':'Archives';
+ for(const id of ['archives','comparison']){
+  if((id==='comparison')===v)$(id).setAttribute('aria-current','page');
+  else $(id).removeAttribute('aria-current')
+ }
+ document.title='Météo Atlas · '+(v?'Comparaison':'Archives');$('displayGroup').hidden=!v;$('labelA').textContent=v?'Situation A':'Date et modèle';$('groupA').classList.toggle('full',!v);$('field').parentElement.classList.toggle('full',!v);$('archives').classList.toggle('active',!v);$('comparison').classList.toggle('active',v);$('groupB').hidden=!v;$('display').disabled=!v;$('load').textContent=v?'Télécharger et comparer':'Télécharger la journée';invalidate()}
 function invalidate(){resetArchiveZoom();$('archiveDesktopEmpty').hidden=false;serial++;controller?.abort();stop();result=null;$('results').hidden=true;$('load').disabled=false;$('status').textContent='';$('status').classList.remove('error');$('alternatives').hidden=true;$('alternatives').replaceChildren()}
 function modelChoices(){for(let id of ['modelA','modelB']){let el=$(id),old=el.value;el.replaceChildren();for(let [k,m] of Object.entries(M)){if(zone==='europe'&&k.startsWith('meteofrance'))continue;el.append(new Option(m.name,k))}el.value=[...el.options].some(o=>o.value===old)?old:zone==='nice'?'meteofrance_arpege_europe':'era5'}if(zone==='nice'&&$('modelB').value===$('modelA').value)$('modelB').value='era5'}
-$('archives').onclick=()=>setMode(false);$('comparison').onclick=()=>setMode(true);document.querySelectorAll('[data-zone]').forEach(b=>b.onclick=()=>{zone=b.dataset.zone;document.querySelectorAll('[data-zone]').forEach(x=>x.classList.toggle('active',x===b));modelChoices();invalidate()});
+function switchArchive(v){
+ if(v===compare){window.scrollTo(0,0);return}
+ const url=new URL(location.href);
+ if(v)url.searchParams.set('mode','compare');else url.searchParams.delete('mode');
+ history.pushState(null,'',url);setMode(v);window.scrollTo(0,0)
+}
+window.addEventListener('popstate',()=>setMode(new URLSearchParams(location.search).get('mode')==='compare'));
+$('archives').onclick=()=>switchArchive(false);$('comparison').onclick=()=>switchArchive(true);
+document.querySelectorAll('[data-zone]').forEach(b=>b.onclick=()=>{zone=b.dataset.zone;document.querySelectorAll('[data-zone]').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-pressed',String(x===b))});modelChoices();invalidate()});
 for(let id of ['dateA','dateB','modelA','modelB','field'])$(id).onchange=invalidate;$('display').onchange=draw;
 
 // ── 03 · Grilles, requêtes et cache des archives ──
@@ -115,7 +131,7 @@ function suggestSources(e){
  }
  box.hidden=false
 }
-function stop(){if(timer)clearInterval(timer);timer=null;$('play').textContent='▶'}
+function stop(){if(timer)clearInterval(timer);timer=null;$('play').setAttribute('aria-pressed','false');$('play').setAttribute('aria-label','Animer')}
 $('load').onclick=async()=>{invalidate();let n=serial;controller=new AbortController();let signal=controller.signal,k=$('field').value,z=Z[zone];$('load').disabled=true;try{
  let onWait=message=>{if(n===serial)$('status').textContent=message};
  let a=await retrieve($('modelA').value,$('dateA').value,z,k,signal,(i,total)=>{if(n===serial)$('status').textContent=i?'Téléchargement A · '+i+'/'+total+' points':'Vérification de la disponibilité A…'},'A',onWait);
@@ -190,7 +206,7 @@ function draw(){if(!result)return;updateArchiveZoom();let bounds=result.z.b;let 
 
 // ── 08 · Interaction et initialisation ──
 function swipe(){let v=Number($('swipe').value);$('swipeCanvas').style.clipPath='inset(0 0 0 '+v+'%)';$('swipeLine').style.left=v+'%'}
-$('swipe').oninput=swipe;$('hour').oninput=()=>{stop();draw()};$('prev').onclick=()=>{stop();$('hour').value=Math.max(0,Number($('hour').value)-1);draw()};$('next').onclick=()=>{stop();$('hour').value=Math.min(23,Number($('hour').value)+1);draw()};$('play').onclick=()=>{if(timer){stop();return}$('play').textContent='Ⅱ';timer=setInterval(()=>{$('hour').value=(Number($('hour').value)+1)%24;draw()},700)};
+$('swipe').oninput=swipe;$('hour').oninput=()=>{stop();draw()};$('prev').onclick=()=>{stop();$('hour').value=Math.max(0,Number($('hour').value)-1);draw()};$('next').onclick=()=>{stop();$('hour').value=Math.min(23,Number($('hour').value)+1);draw()};$('play').onclick=()=>{if(timer){stop();return}$('play').setAttribute('aria-pressed','true');$('play').setAttribute('aria-label','Mettre en pause');timer=setInterval(()=>{$('hour').value=(Number($('hour').value)+1)%24;draw()},700)};
 Promise.allSettled(['https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson','https://raw.githubusercontent.com/gregoiredavid/france-geojson/master/departements-version-simplifiee.geojson'].map(async url=>{let r=await fetch(url);if(!r.ok)throw Error('Géographie');return r.json()})).then(rows=>{geos=rows.filter(x=>x.status==='fulfilled').map(x=>x.value);if(result)draw()});
 document.addEventListener('keydown',e=>{if(!matchMedia('(min-width:1050px) and (hover:hover) and (pointer:fine)').matches||!result||e.ctrlKey||e.metaKey||e.altKey||e.repeat||e.target.closest?.('input,select,textarea,button,a,[contenteditable="true"]'))return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();$(e.key==='ArrowLeft'?'prev':'next').click()}else if(e.code==='Space'){e.preventDefault();$('play').click()}});
 modelChoices();setMode(compare);

@@ -34,6 +34,9 @@ jobs:
           python-version: '3.12'
       - run: pip install numpy requests eccodes ecmwf-opendata
       - run: python -m py_compile scripts/full_runs.py && python scripts/full_runs.py test
+      - name: Verify IFS precipitation intervals and missing grid cells
+        if: matrix.model == 'ifs'
+        run: python -m unittest discover -s scripts -p 'test_ifs_precipitation.py' -b
       - run: python scripts/full_runs.py "${{ matrix.model }}" "${{ matrix.cycle }}"
       - name: Publish only a validated run
         env:

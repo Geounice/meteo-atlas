@@ -26,6 +26,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install numpy requests eccodes ecmwf-opendata
+      - name: Verify IFS precipitation type and partial retries
+        run: python -m unittest discover -s scripts -p 'test_ifs_phase.py' -b
       - name: Restore previously published phase grids
         run: |
           git clone --depth 1 --branch "phase-ifs-${{ matrix.cycle }}" "https://github.com/${{ github.repository }}.git" phase-output || mkdir -p phase-output

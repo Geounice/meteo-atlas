@@ -18,6 +18,48 @@ def get(g,k,default=None):
     try:return codes_get(g,k)
     except Exception:return default
 
+def grid_values(g):
+    """Keep GRIB missing cells distinct from a measured zero, including ptype 0."""
+    values = np.asarray(codes_get_array(g, "values"), dtype=np.float64)
+    if get(g, "bitmapPresent", 0):
+        values[codes_get_array(g, "bitmap") == 0] = np.nan
+    elif get(g, "numberOfMissing", 0):
+        values[values == codes_get(g, "missingValue")] = np.nan
+    values[~np.isfinite(values)] = np.nan
+    return values
+
+
+def ifs_interval(series, errors, field, prev, h):
+    """Return mm over exactly (prev, h], using GRIB packing bounds in mm."""
+    if (prev, h) in series:
+        values = series[prev, h].copy()
+        bound = errors[field, prev, h]
+    else:
+        starts = [s for s, end in series if end == h and s < prev and (s, prev) in series]
+        if not starts:
+            raise ValueError(f"{field}: no matching accumulations for H+{prev} to H+{h}")
+        start = max(starts)
+        values = series[start, h] - series[start, prev]
+        bound = errors[field, start, h] + errors[field, start, prev]
+    if not np.isfinite(bound) or bound < 0:
+        raise ValueError(f"{field} H+{h}: invalid packing error")
+    finite = np.isfinite(values)
+    if not finite.any():
+        raise ValueError(f"{field} H+{h}: empty grid")
+    values[~finite] = np.nan
+    minimum = float(np.nanmin(values))
+    # A decrease beyond the encoding uncertainty is not evidence of dry weather.
+    # Keep unaffected cells, but never publish an entirely unusable grid.
+    invalid = values < -bound - 1e-8
+    if not (finite & ~invalid).any():
+        raise ValueError(f"{field} H+{h}: no valid values within packing bounds")
+    values[invalid] = np.nan
+    negative = values < 0
+    values[negative] = 0
+    return values, {"packing_bound_mm": round(bound, 10), "minimum_mm": round(minimum, 10),
+                    "negative_corrected": int(negative.sum()), "outside_bound": int(invalid.sum()),
+                    "missing": int((~finite | invalid).sum())}
+
 def identify(g):
     s=str(get(g,"shortName",""));typ=get(g,"typeOfLevel");lev=get(g,"level");u=str(get(g,"units",""));st=get(g,"stepType")
     if typ=="isobaricInhPa":
@@ -35,7 +77,7 @@ def identify(g):
     if s in ("10v","v10") and "m s" in u:return ("v10",1,0)
     if s in ("cape","CAPE_INS","mucape") and ("J" in u or "m**2 s**-2" in u):return ("cape",1,0)
     if s in ("tp","apcp","tirf","tsnowp","sf") and st=="accum":
-        scale=1000 if u=="m" else 1 if "kg m" in u else None
+        scale=1000 if u=="m" or (s=="sf" and u=="m of water equivalent") else 1 if "kg m" in u or u=="mm" else None
         if scale is not None:return ({"tirf":"liquid","tsnowp":"snowwe","sf":"snowwe"}.get(s,"rain"),scale,0)
     return None
 
@@ -43,6 +85,7 @@ class Decoder:
     def __init__(self,model,run,steps):
         self.model=model;self.run=run;self.steps=steps;self.res,self.zones,*_=MODEL[model]
         self.grids={};self.indices={};self.data={z:{} for z in self.zones};self.acc={}
+        self.acc_errors={}
     def setup(self,g):
         if get(g,"gridType")!="regular_ll":raise ValueError("Not a regular lat/lon grid")
         dx=float(get(g,"iDirectionIncrementInDegrees"));dy=float(get(g,"jDirectionIncrementInDegrees"))
@@ -76,9 +119,20 @@ class Decoder:
                 if int(get(g,"dataDate"))!=int(self.run.strftime("%Y%m%d")) or int(get(g,"dataTime"))!=self.run.hour*100:raise ValueError("Mixed run")
                 # Do not use any non-hour GRIB step units.
                 if get(g,"stepUnits",1) not in (1,"h"):continue
-                ix=self.setup(g);raw=codes_get_array(g,"values")
+                ifs_acc = self.model == "ifs" and k in ("rain", "snowwe")
+                if ifs_acc:
+                    if h == 0:continue
+                    start = int(get(g, "startStep", -1))
+                    if not 0 <= start < h:
+                        raise ValueError(f"{k} H+{h}: invalid accumulation start {start}")
+                    error = float(codes_get(g, "packingError")) * scale
+                    if not np.isfinite(error) or error < 0:
+                        raise ValueError(f"{k} H+{h}: invalid packing error")
+                    self.acc_errors[k, start, h] = error
+                ix=self.setup(g);raw=grid_values(g) if ifs_acc else codes_get_array(g,"values")
                 for zone,idx in ix.items():
-                    val=raw[idx].astype(np.float32);val[(~np.isfinite(val))|(np.abs(val)>1e8)]=np.nan;val=val*scale+offset
+                    val=raw[idx] if ifs_acc else raw[idx].astype(np.float32)
+                    val[(~np.isfinite(val))|(np.abs(val)>1e8)]=np.nan;val=val*scale+offset
                     if k in ("rain","liquid","snowwe"):
                         start=int(get(g,"startStep",-1))
                         if start<0 or h<=start:continue
@@ -86,8 +140,25 @@ class Decoder:
                     else:self.data[zone].setdefault(k,{})[h]=val
                 print(self.model,k,h,flush=True)
             finally:codes_release(g)
+    def ifs_intervals(self, zone, field):
+        series = self.acc.get((zone, field), {})
+        for prev, h in zip(self.steps, self.steps[1:]):
+            try:
+                values, quality = ifs_interval(series, self.acc_errors, field, prev, h)
+            except ValueError as exc:
+                raise ValueError(f"{zone}: {exc}") from exc
+            if quality["negative_corrected"] or quality["missing"]:
+                print("IFS", zone, field, f"H+{h}", quality, flush=True)
+            yield h, h - prev, values, quality
+
     def finish(self):
+        if self.model == "ifs":
+            # The legacy native branch is sampled every 6 hours.
+            for zone in self.zones:
+                self.data[zone]["rain"] = {h: v for h, _, v, _ in self.ifs_intervals(zone, "rain")}
+                self.data[zone]["rain_hours"] = self.steps[1] - self.steps[0]
         for (zone,k),series in self.acc.items():
+            if self.model == "ifs":continue
             dest=self.data[zone].setdefault(k,{})
             # Prefer a homogeneous 3h accumulation, then 1h direct if available.
             for duration in (3,1):
@@ -183,15 +254,6 @@ def ifs():
                 if "2t" in params or lev=="pl":raise
                 print("Optional IFS fields unavailable",flush=True)
             finally:p.unlink(missing_ok=True)
-    # IFS uses 6h steps; difference accumulated precipitation at exactly 6h.
-    for (zone,k),series in decoder.acc.items():
-        dest=decoder.data[zone].setdefault(k,{})
-        for h in steps[1:]:
-            if (h-6,h) in series:v=series[h-6,h]
-            elif (0,h) in series and (h==6 or (0,h-6) in series):v=series[0,h] if h==6 else series[0,h]-series[0,h-6]
-            else:continue
-            if not np.any(v<-.05):dest[h]=np.maximum(v,0)
-        if len(dest)>=3:decoder.data[zone][k+"_hours"]=6
     decoder.finish()
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("model",choices=MODEL);a=p.parse_args()
