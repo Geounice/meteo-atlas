@@ -22,6 +22,12 @@ Application web statique de cartographie météorologique pour Safari, mobile et
 
 Les branches de données (`runs-*`, `phase-ifs-*`, `native-*` et les anciennes branches de secours) sont distinctes du code de l'application. Ne pas les supprimer lors d'un nettoyage de la branche main.
 
+## Webcams dans Météo 06
+
+Sous les prévisions locales, [La Colmiane](https://colmiane.axess.shop/fr/Home) propose quatre lecteurs vidéo, [Auron](https://www.stationsnicecotedazur.com/fr/webcam/auron/) quatre vues photo et [Isola 2000](https://www.stationsnicecotedazur.com/fr/webcam/isola-2000/) cinq vues photo et un lecteur vidéo. Les horaires de diffusion dépendent des stations.
+
+Seule la vue sélectionnée se charge à l’écran. Pour les photos, le navigateur vérifie chaque minute si une nouvelle image est disponible. L’heure affichée correspond à la dernière modification du fichier chez le fournisseur, en heure de Paris. Les sources sont regroupées dans `stationWebcams()` dans `assets/forecast.js`.
+
 ## Développement
 
 Aucune compilation ni dépendance npm n'est requise. Depuis la racine :

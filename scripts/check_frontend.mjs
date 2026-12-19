@@ -24,6 +24,21 @@ async function validateFrontend(files) {
     assert(new Set(ids).size===ids.length,'Duplicate HTML IDs '+page);
   }
   const f=files['assets/forecast.js'],a=files['assets/archives.js'];
+  const webcams=new Function(take(f,'function stationWebcams()','function initWebcams()')+';return stationWebcams()')();
+  const html=files['index.html'],urls=new Set();
+  assert(html.includes('id="webcamJump"')&&html.includes('id="webcamSelect"')&&
+    html.indexOf('id="webcamPanel"')>html.indexOf('id="localDaily"')&&html.includes('id="localDaily"'),'Local webcam panel misplaced');
+  for(const [id,photos,videos] of [['colmiane',0,4],['auron',4,0],['isola2000',5,1]]){
+    const station=webcams.get(id);
+    assert(station&&f.includes("id:'"+id+"'")&&station.source.startsWith('https://'),'Unknown webcam station '+id);
+    assert(station.views.filter(v=>v.video).length===videos&&station.views.length===photos+videos,'Camera coverage changed for '+id);
+    for(const view of station.views){
+      const url=new URL(view.url);
+      assert(url.protocol==='https:'&&!urls.has(url.href)&&view.name,'Invalid or repeated webcam in '+id);
+      assert(view.video?['g0.ipcamlive.com','camstreamer.com'].includes(url.host):url.host==='www.trinum.com'&&url.pathname.endsWith('.jpg'),'Unexpected webcam source '+id);
+      urls.add(url.href);
+    }
+  }
   const groupDays=new Function(take(f,'const hourFormatter=','function buildDayPicker(')+';return groupForecastDays')();
   for(const [date,length] of [['2026-03-29',23],['2026-10-25',25],['2026-12-17',24]]){
     const times=Array.from({length:30},(_,i)=>Date.parse(date+'T00:00Z')/1000+3600*(i-3));
@@ -112,6 +127,6 @@ async function validateFrontend(files) {
   assert(low.elevation===1600&&high.elevation===2200&&native.altitudeMode==='native'&&native.elevation===undefined&&invalid.elevation===1600,'Station altitude regression');
   assert(new Set([low,high,native].map(altitude.localPointKey)).size===3,'Altitude cache isolation regression');
   assert(altitude.localPointAtAltitude({id:'nice'}).altitudeMode==='auto','Automatic elevation regression');
-  return 'Frontend checks passed: assets, syntax, HTML IDs, Paris day picker, legend, snow mask, Nice crop, IFS intervals, phase, local totals, altitude and archives.';
+  return 'Frontend checks passed: assets, syntax, HTML IDs, Paris day picker, legend, snow mask, Nice crop, IFS intervals, phase, local totals, altitude, webcams and archives.';
 }
 console.log(await validateFrontend(files));

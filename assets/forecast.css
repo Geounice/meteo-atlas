@@ -258,3 +258,35 @@ dialog::backdrop{background:#071d3c75;backdrop-filter:blur(6px);-webkit-backdrop
  #localForecast{grid-column:1/-1}
  .mapstamp{font-size:10px}
 }
+/* Mountain webcams share the station selection, independently of forecast altitude. */
+#localElevationGroup{display:flex;align-items:center;gap:8px;max-width:100%}
+#webcamJump{min-height:38px;display:flex;align-items:center;gap:6px;position:relative;padding:0 14px;border-radius:22px;box-shadow:inset 0 0 0 1px #ffffff22;font-size:14px;font-weight:600}
+#webcamJump::before{content:"";position:absolute;inset:-3px 0}
+#webcamJump .symbol{width:18px;height:18px}
+#webcamPanel{min-width:0;scroll-margin-block:14px}
+#webcamPanel:focus-visible{outline:2px solid var(--accent)}
+#webcamPanel button{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;border-radius:50%}
+#webcamReload{background:transparent;margin-right:-10px}
+#webcamPanel #webcamReload .symbol{width:20px;height:20px}
+#webcamCount{font-variant-numeric:tabular-nums;letter-spacing:0}
+.webcam-controls,.webcam-caption,.webcam-footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.webcam-controls{padding:10px 0}
+#webcamSelect{flex:1;font-weight:570;letter-spacing:-.3px;border-radius:22px;text-align:center;text-align-last:center}
+.webcam-stage{position:relative;background:#081d37;aspect-ratio:16/9;overflow:hidden;border-radius:16px;isolation:isolate}
+#webcamMedia,#webcamMessage{position:absolute;inset:0}
+#webcamMessage{display:grid;place-content:center;padding:16px;text-align:center;pointer-events:none;color:#e5f1ff;font-size:14px}
+#webcamMedia{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#fff9 transparent}
+#webcamMedia:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+#webcamMedia img,#webcamMedia iframe{display:block;height:100%;width:100%;border:0}
+#webcamMedia img{object-fit:contain}
+#webcamMedia.panorama img{width:auto;max-width:none}
+.webcam-caption,.webcam-footer{font-size:13px;line-height:1.35}
+.webcam-caption a,.webcam-footer a{display:flex;flex:none;gap:4px;align-items:center;min-height:44px;font-weight:580;text-decoration:none}
+.webcam-caption a:hover,.webcam-footer a:hover{text-decoration:underline}
+.webcam-caption .symbol,.webcam-footer .symbol{width:15px;height:15px}
+.webcam-footer{border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+#webcamInfo{text-align:right}
+#webcamTime.stale{color:#ffdc94}
+@media(min-width:1000px){
+ #webcamPanel{grid-column:1;align-self:start}
+}

@@ -526,6 +526,10 @@ function showLocalHourly(){
  panel.hidden=false
 }
 function showLocalWeather(data,p){
+ // Keep a webcam opened during a slow forecast request in view as the rows appear.
+ const webcam=$('webcamPanel');
+ const keepCamera=!localData&&!webcam.hidden&&webcam.contains(document.activeElement)
+  &&webcam.getBoundingClientRect().top<innerHeight&&webcam.getBoundingClientRect().bottom>0;
  localData=data;let cur=data.current||{},d=data.daily,el=$('localDaily');el.replaceChildren();$('localPlaceName').textContent=p.name;$('localNow').innerHTML='<span class="current-temp">'+localRound(cur.temperature_2m)+'</span><span class="conditions">'+wxIcon(cur.weather_code,cur.is_day!==0)+wxText(cur.weather_code)+'</span>';
  $('localExtremes').textContent='Max. '+localRound(d.temperature_2m_max?.[0])+'    Min. '+localRound(d.temperature_2m_min?.[0]);
  const elevation=Number.isFinite(data.elevation)?Math.round(data.elevation):null;
@@ -541,7 +545,8 @@ function showLocalWeather(data,p){
  if(Number.isFinite(min)&&Number.isFinite(max)){let range=localRange(min,max,lo,hi),fill=document.createElement('i');fill.style.left=range.start+'%';fill.style.width=range.width+'%';fill.style.background='linear-gradient(90deg,'+tempColor(min)+','+tempColor(max)+')';row.querySelector('.daily-track').append(fill);if(today&&Number.isFinite(cur.temperature_2m)){let dot=document.createElement('b');dot.style.left=Math.max(range.start,Math.min(range.start+range.width,(cur.temperature_2m-lo)/Math.max(1,hi-lo)*100))+'%';row.querySelector('.daily-track').append(dot)}}
  el.append(row)
  }
- $('localWxStatus').textContent='';$('localWxStatus').hidden=true;showLocalHourly()
+ $('localWxStatus').textContent='';$('localWxStatus').hidden=true;showLocalHourly();
+ if(keepCamera)webcam.scrollIntoView({block:'center',behavior:'instant'})
 }
 
 // ── 10 · Prévisions locales d’ensemble ──
@@ -640,6 +645,7 @@ function buildPointForecast(raw,p){
 async function loadLocalWeather(force=false){
  if(!localOnly&&zone!=='nice')return;let base=localPlaces.get(localPlaceId)||localFavorites[0],p=syncAltitudeMenu(base),cacheKey=localPointKey(p);if(localRequest)localRequest.abort();localRequest=new AbortController();let signal=localRequest.signal,cache=localForecastCache.get(cacheKey);
  $('localPlaceName').textContent=p.name;
+ syncWebcams(p);
  if(!force&&cache&&Date.now()-cache.at<15*60000){showLocalWeather(cache.data,p);if(cache.data.daily.time.length<10){$('localWxStatus').hidden=false;$('localWxStatus').textContent='Seulement '+cache.data.daily.time.length+' jours disponibles dans le jeu de données ECMWF.'}return}
  localData=null;$('localNow').textContent='—';$('localExtremes').textContent='';$('localAltitude').textContent='';$('localDaily').replaceChildren();$('localHourlyPanel').hidden=true;let status=$('localWxStatus');status.hidden=false;status.textContent='Chargement des prévisions ECMWF…';
  try{
@@ -740,8 +746,153 @@ for(let id of ['dayGraph','dayRisk']){
 }
 
 
+// ── Webcams des stations ──
+// The provider controls capture times. Never label the time of a fetch as the image time.
+function stationWebcams(){
+ const photo=(name,key)=>({name,url:'https://www.trinum.com/ibox/ftpcam/'+key+'.jpg'});
+ const video=(name,url)=>({name,url,video:true});
+ const colmiane=(name,n)=>video(name,'https://g0.ipcamlive.com/player/player.php?alias=colmiane'+n);
+ return new Map([
+  ['colmiane',{source:'https://colmiane.axess.shop/fr/Home',views:[
+   colmiane('Plateau',4),colmiane('Départ du télésiège',3),colmiane('Sommet du Pic',2),colmiane('L’Orange',1)
+  ]}],
+  ['auron',{source:'https://www.stationsnicecotedazur.com/fr/webcam/auron/',views:[
+   photo('Village','auron_village'),photo('Chastellares','auron_depart-las-donnas'),
+   photo('Blainon','auron_blainon'),photo('Berchia','auron_berchia')
+  ]}],
+  ['isola2000',{source:'https://www.stationsnicecotedazur.com/fr/webcam/isola-2000/',views:[
+   photo('Chastillon','isola-2000_station'),photo('Centre station','isola-2000_centre-station'),
+   photo('Front de neige','isola-2000_front-de-neige'),
+   video('Vidéo · Front de neige','https://camstreamer.com/embed/m7H1OXz3Q89jxiGdcZDs4lAY9KxubSJrkDMsnUEk'),
+   photo('Tête Cabane','isola-2000_tete-cabane'),photo('Sistron','isola-2000_sistron')
+  ]}]
+ ])
+}
+
+function initWebcams(){
+ const stations=stationWebcams(),selected=new Map();
+ const panel=$('webcamPanel'),jump=$('webcamJump'),menu=$('webcamSelect'),media=$('webcamMedia');
+ const message=$('webcamMessage'),stamp=$('webcamTime'),info=$('webcamInfo');
+ const dateFormat=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+ let station=null,view=null,request=null,retry=0,imageUrl=null;
+ let inView=!('IntersectionObserver' in window);
+ function stopMedia(){
+  clearTimeout(retry);
+  request?.abort();request=null;
+  media.replaceChildren();media.classList.remove('panorama');
+  media.removeAttribute('tabindex');
+  if(imageUrl)URL.revokeObjectURL(imageUrl);
+  imageUrl=null;
+  message.textContent='';stamp.textContent='';info.textContent='';
+  stamp.classList.remove('stale')
+ }
+ function visible(){return view&&inView&&!document.hidden}
+ async function refreshPhoto(){
+  const controller=new AbortController();
+  request=controller;
+  const timeout=setTimeout(()=>controller.abort(),18000);
+  let src;
+  try{
+   const response=await fetch(view.url,{signal:controller.signal,cache:'no-cache',credentials:'omit'});
+   if(!response.ok)throw Error('Webcam HTTP '+response.status);
+   const modified=Date.parse(response.headers.get('Last-Modified')||'');
+   const image=new Image();
+   src=URL.createObjectURL(await response.blob());
+   image.src=src;
+   await image.decode();
+   if(request!==controller)return;
+   const panoramic=image.naturalWidth/image.naturalHeight>2;
+   image.alt=station.name+' · '+view.name;
+   media.classList.toggle('panorama',panoramic);
+   if(panoramic)media.tabIndex=0;
+   else media.removeAttribute('tabindex');
+   const scroll=media.scrollLeft;
+   media.replaceChildren(image);
+   if(panoramic)media.scrollLeft=imageUrl?scroll:(media.scrollWidth-media.clientWidth)/2;
+   if(imageUrl)URL.revokeObjectURL(imageUrl);
+   imageUrl=src;src=null;
+   message.textContent='';
+   const dated=Number.isFinite(modified),old=dated&&Date.now()-modified>60*60*1000;
+   stamp.classList.toggle('stale',old);
+   stamp.textContent=dated?(old?'Dernière image · ':'Image du ')+dateFormat.format(modified):'Heure non communiquée';
+   info.textContent=panoramic?'Balayez le panorama':'Actualisation auto.'
+  }catch(error){
+   if(request!==controller)return;
+   if(imageUrl){info.textContent='Actualisation impossible';stamp.classList.add('stale')}
+   else{
+    message.textContent='Webcam indisponible. Essayez une autre vue ou ouvrez le site de la station.';
+    stamp.textContent='Nouvel essai automatique'
+   }
+  }finally{
+   clearTimeout(timeout);
+   if(src)URL.revokeObjectURL(src);
+   if(request===controller){
+    request=null;
+    if(visible())retry=setTimeout(refreshPhoto,60000)
+   }
+  }
+ }
+ function render(){
+  stopMedia();
+  if(!visible())return;
+  message.textContent='Chargement de la webcam…';
+  if(!view.video){refreshPhoto();return}
+  const frame=document.createElement('iframe');
+  frame.title='Webcam '+station.name+' · '+view.name;
+  frame.allow='autoplay; fullscreen; picture-in-picture';
+  frame.allowFullscreen=true;
+  frame.referrerPolicy='strict-origin-when-cross-origin';
+  frame.onload=()=>{if(frame.parentNode===media)message.textContent=''};
+  frame.src=view.url;
+  media.append(frame);
+  stamp.textContent='Vidéo de la station';
+  info.textContent='Selon les horaires de diffusion'
+ }
+ function choose(index){
+  const count=station.views.length;
+  index=(index+count)%count;
+  selected.set(station.id,index);
+  view=station.views[index];menu.selectedIndex=index;
+  $('webcamCount').textContent=(index+1)+' / '+count;
+  $('webcamOpen').href=view.url;
+  $('webcamOpen').setAttribute('aria-label','Agrandir la webcam '+view.name+' dans un nouvel onglet');
+  render()
+ }
+ jump.onclick=()=>{
+  panel.focus({preventScroll:true});
+  panel.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+ };
+ $('webcamPrev').onclick=()=>choose(menu.selectedIndex-1);
+ $('webcamNext').onclick=()=>choose(menu.selectedIndex+1);
+ $('webcamReload').onclick=render;
+ menu.onchange=()=>choose(menu.selectedIndex);
+ if(!inView){
+  const observer=new IntersectionObserver(entries=>{
+   const shown=entries[entries.length-1].isIntersecting;
+   if(inView!==shown){inView=shown;render()}
+  });
+  observer.observe(media)
+ }
+ document.addEventListener('visibilitychange',render);
+ window.addEventListener('pagehide',stopMedia);
+ window.addEventListener('pageshow',event=>{if(event.persisted)render()});
+ return point=>{
+  const cameras=stations.get(point?.id);
+  if(station?.id===(cameras?point.id:undefined))return;
+  station=null;view=null;stopMedia();menu.replaceChildren();
+  panel.hidden=jump.hidden=!cameras;
+  if(!cameras)return;
+  station={id:point.id,name:point.name,...cameras};
+  $('webcamTitle').textContent='Webcams · '+point.name;
+  $('webcamSource').href=station.source;
+  for(const cam of station.views)menu.add(new Option(cam.name,cam.name));
+  choose(selected.get(point.id)??0)
+ }
+}
+const syncWebcams=initWebcams();
+
 // ── 12 · Initialisation et événements ──
-function syncLocalWeather(force=false){$('localForecast').hidden=!localOnly&&zone!=='nice';if($('localForecast').hidden){if(localRequest)localRequest.abort();return}loadLocalPlaces();loadLocalWeather(force)}
+function syncLocalWeather(force=false){$('localForecast').hidden=!localOnly&&zone!=='nice';if($('localForecast').hidden){syncWebcams(null);if(localRequest)localRequest.abort();return}loadLocalPlaces();loadLocalWeather(force)}
 localMenu();$('localElevationSelect').onchange=()=>{localAltitudeChoices.set(localPlaceId,$('localElevationSelect').value);loadLocalWeather()};$('localPlace').onchange=()=>{localPlaceId=$('localPlace').value;try{localStorage.setItem('meteoAtlas.localPlace',localPlaceId)}catch(e){}loadLocalWeather()};
 document.querySelectorAll('[data-local-hour]').forEach(b=>b.onclick=()=>{localHourlyMode=b.dataset.localHour;document.querySelectorAll('[data-local-hour]').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-pressed',String(x===b))});showLocalHourly()});
 function step(n){if(!dataset)return;let el=$('hour'),i=Number(el.value);el.value=Math.max(0,Math.min(Number(el.max),i+n));rememberValidity();render()}
