@@ -44,7 +44,8 @@ jobs:
           else
             sudo apt-get update -qq
             sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
-            python -m pip install Pillow
+            python -m pip install Pillow numpy playwright
+            python -m playwright install --with-deps webkit
             python scripts/openings/update.py --daily
           fi
       - name: Publier les changements sur la branche de données

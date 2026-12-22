@@ -40,6 +40,15 @@ if __name__ == '__main__':
         result = colmiane.collect(geo('colmiane'))
         if result.get('forecastDate') or not (OUT/'colmiane.json').exists():
             write('colmiane', result)
+        try:
+            import auron
+            result = auron.collect(geo('auron'))
+            if result.get('forecastDate') or not (OUT/'auron.json').exists():
+                write('auron', result)
+        except Exception as error:
+            print('Auron indisponible', type(error).__name__)
+            if not (OUT/'auron.json').exists():
+                write('auron', {'station':'auron','forecastDate':None,'byId':{}})
     try:
         update_isola()
     except (OSError,ValueError) as error:
