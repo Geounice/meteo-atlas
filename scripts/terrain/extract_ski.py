@@ -16,8 +16,15 @@ BOUNDS = {
     "isola2000": (7.10, 44.15, 7.19, 44.22),
     "colmiane": (7.19, 44.04, 7.25, 44.09),
 }
+BOUNDS_04 = {
+    "lafoux": (6.51, 44.268, 6.65, 44.3355),
+    "praloup": (6.51, 44.312, 6.65, 44.385),
+}
 QUERY = ('[out:json][timeout:60][bbox:44.023,6.83,44.29,7.285];'
          '(way["piste:type"];way["aerialway"];rel["piste:type"];rel["route"="piste"];);out geom;')
+if '--04' in sys.argv:
+    BOUNDS = BOUNDS_04
+    QUERY = QUERY.replace('44.023,6.83,44.29,7.285', '44.238,6.49,44.405,6.675')
 ENDPOINT = 'https://overpass-api.de/api/interpreter'
 LIFTS = {"chair_lift", "platter", "t-bar", "j-bar", "mixed_lift", "gondola", "cable_car",
          "drag_lift", "rope_tow", "magic_carpet"}
@@ -26,7 +33,7 @@ BASE = Path(__file__).resolve().parent
 
 
 def read_source():
-    cache = BASE/'routes.osm.json'
+    cache = BASE/('routes04.osm.json' if '--04' in sys.argv else 'routes.osm.json')
     if '--download' in sys.argv:
         req = Request(ENDPOINT + '?' + urlencode({'data': QUERY}),
                       headers={'User-Agent':'MeteoAtlasSkiMap/1.0 (+https://github.com/Geounice/meteo-atlas)'})
@@ -57,6 +64,10 @@ def extract(ways, bbox):
             continue
         geom = way['geometry']
         if not all(west <= p['lon'] <= east and south <= p['lat'] <= north for p in geom):
+            continue
+        # La liaison est visible des deux côtés. Exclure les itinéraires
+        # experts hors domaine et les géométries dégénérées à six décimales.
+        if grade == 'expert' or len({(round(p['lon'],6), round(p['lat'],6)) for p in geom}) < 2:
             continue
         name = (tags.get('piste:name') or tags.get('name') or '').strip()
         # Never fuse anonymous tracks or lifts. A shared node and the same name AND

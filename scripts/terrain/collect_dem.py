@@ -20,7 +20,8 @@ from PIL import Image
 
 # AWS object etags, checked at download time to detect truncated transfers.
 TILES = {(44,6):'88a6c357cdcbd941fab90cd44b4866e1', (44,7):'6acb43b0a727ad3523188aabd426a157', (43,7):'56c2005c1f153d360ebada68a36a3538'}
-CENTRES = {'auron':(44.2258982,6.9303741),'isola2000':(44.1895,7.149),'colmiane':(44.07099,7.22286)}
+CENTRES = {'auron':(44.2258982,6.9303741),'isola2000':(44.1895,7.149),'colmiane':(44.07099,7.22286),
+           'lafoux':(44.301,6.565), 'praloup':(44.345,6.585)}
 SIZE = 3600
 
 def get_tile(key):

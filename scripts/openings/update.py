@@ -20,7 +20,7 @@ def write(station, data):
     path = OUT/f'{station}.json'
     path.write_text(json.dumps(data, ensure_ascii=False, separators=(',',':'), sort_keys=True)+'\n')
 
-def update_isola():
+def update_isola(forecast):
     with urlopen(isola.SOURCE, timeout=25) as response:
         if response.status != 200 or response.url != isola.SOURCE or response.headers.get_content_type() != 'text/html':
             raise ValueError('Bulletin indisponible')
@@ -31,11 +31,21 @@ def update_isola():
     if not data['byId']:
         # Les heures défilant sur un ancien bulletin ne sont pas de nouveaux relevés.
         data['bulletinAt'] = None
-    write('isola2000', data)
+    if forecast:
+        data['forecast'] = forecast
+    return data
 
 if __name__ == '__main__':
     OUT.mkdir(exist_ok=True)
+    iso_path = OUT/'isola2000.json'
+    previous = json.loads(iso_path.read_text()) if iso_path.exists() else {'station':'isola2000','byId':{},'bulletinAt':None}
+    forecast = previous.get('forecast')
     if '--daily' in sys.argv:
+        import isola_forecast
+        plan = isola_forecast.collect(geo('isola2000'))
+        if plan.get('forecastDate'):
+            forecast = plan
+            print('Isola 2000, prévisions', plan['forecastDate'], len(plan['byId']))
         import colmiane
         result = colmiane.collect(geo('colmiane'))
         if result.get('forecastDate') or not (OUT/'colmiane.json').exists():
@@ -50,8 +60,10 @@ if __name__ == '__main__':
             if not (OUT/'auron.json').exists():
                 write('auron', {'station':'auron','forecastDate':None,'byId':{}})
     try:
-        update_isola()
+        report = update_isola(forecast)
     except (OSError,ValueError) as error:
         print('Isola 2000 indisponible', error)
-        if not (OUT/'isola2000.json').exists():
-            write('isola2000', {'station':'isola2000','byId':{},'bulletinAt':None})
+        report = previous
+        if forecast:
+            report['forecast'] = forecast
+    write('isola2000', report)

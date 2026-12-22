@@ -33,6 +33,7 @@ class Bulletin(HTMLParser):
         super().__init__()
         self.titles, self.stamps, self.rows = [], [], []
         self.row = self.capture = None
+        self.evening = False
         self.depth = 0
 
     def handle_starttag(self, tag, attrs):
@@ -46,6 +47,8 @@ class Bulletin(HTMLParser):
             self.depth += 1
         if tag == "title":
             self.capture = (tag, self.titles, [])
+        if "intro_maj_nuit" in cls:
+            self.evening = True
         if tag == "span" and "intro_maj" in cls:
             self.capture = (tag, self.stamps, [])
         if self.row is None:
@@ -131,7 +134,7 @@ def collect(html, geo, now):
     doc = Bulletin()
     doc.feed(html)
     doc.close()
-    if doc.titles != ["Bulletin d'Isola 2000"] or len(doc.stamps) != 1 or doc.row is not None:
+    if doc.evening or doc.titles != ["Bulletin d'Isola 2000"] or len(doc.stamps) != 1 or doc.row is not None:
         return result
     try:
         stamp = datetime.strptime(doc.stamps[0], "Mis à jour le %d/%m/%Y à %H:%M").replace(tzinfo=PARIS)

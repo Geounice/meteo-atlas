@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'assets/ski'
 # WGS84 origin, grid resolution, initial compass bearing.
 AREAS = {'auron':(6.91,44.225,48,224), 'isola2000':(7.148,44.187,43,207),
-         'colmiane':(7.2255,44.064,22,207)}
+         'colmiane':(7.2255,44.064,22,207), 'lafoux':(6.565,44.301,52,292),
+         'praloup':(6.585,44.345,55,216)}
 N = 401
 SIZE = 2048
 clip = lambda a: np.clip(a,0,1)

@@ -67,6 +67,10 @@ class CollectorTests(unittest.TestCase):
                 self.assertEqual(get_status(poi(), header=bad), {})
         self.assertEqual(get_status(poi(), now=NOW + timedelta(minutes=11)), {})
 
+    def test_evening_forecast_is_not_an_observation(self):
+        evening = HEADER + '<span class="intro_maj_nuit">Prévisions pour demain</span>'
+        self.assertEqual(get_status(poi(), header=evening), {})
+
     def test_duplicates(self):
         self.assertEqual(get_status(poi() + poi(state="scheduled")), {})
         self.assertEqual(get_status(poi(), [feature(), feature(2, "SaintSauveur")]), {})

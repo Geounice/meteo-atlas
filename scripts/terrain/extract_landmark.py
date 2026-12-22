@@ -10,7 +10,7 @@ sys.path.insert(0,str(base/'packages'))
 import osmium as o
 import shapely as s
 
-STATIONS=['auron','isola2000','colmiane']
+STATIONS=['lafoux','praloup'] if '--04' in sys.argv else ['auron','isola2000','colmiane']
 ROADS=['trunk','primary','secondary','tertiary','unclassified','residential','service','living_street','pedestrian']
 PLACES=['village','hamlet','town','suburb','neighbourhood']
 kinds={('natural','peak'):'peak',**{('highway',h):'road' for h in ROADS},**{('place',p):'village' for p in PLACES}}
@@ -23,7 +23,7 @@ def scan():
  boxes={sid:json.loads((base/(sid+'.geojson')).read_text())['bbox'] for sid in STATIONS}
  outer={sid:s.box(*extent(box,4)) for sid,box in boxes.items()}
  inner={sid:s.box(*extent(box,1.5)) for sid,box in boxes.items()}
- original='alpes_maritimes.osm.pbf'
+ original='alpes_de_haute_provence.osm.pbf' if '--04' in sys.argv else 'alpes_maritimes.osm.pbf'
  fp=o.FileProcessor(str(base/original)).with_locations().with_filter(o.filter.KeyFilter('highway','place','natural','building'))
  factory=o.geom.WKBFactory()
  timestamp=fp.header.get('osmosis_replication_timestamp')
@@ -33,7 +33,7 @@ def scan():
   try:
    if obj.is_node():
     point=obj.location
-    if not point.valid() or not (6.82<=point.lon<=7.30 and 44<=point.lat<=44.32):continue
+    if not point.valid() or not (6.44<=point.lon<=7.30 and 44<=point.lat<=44.45):continue
     typ='peak' if obj.tags.get('natural')=='peak' else obj.tags.get('place','')
     if typ not in PLACES and typ!='peak':continue
     if not obj.tags.get('name'):continue
@@ -42,7 +42,7 @@ def scan():
    elif obj.is_way():
     if len(obj.nodes)<2:continue
     first=obj.nodes[0].location
-    if not first.valid() or not (6.8<=first.lon<=7.35 and 43.98<=first.lat<=44.34):continue
+    if not first.valid() or not (6.42<=first.lon<=7.35 and 43.98<=first.lat<=44.47):continue
     if 'building' in obj.tags and obj.tags['building']!='no' and len(obj.nodes)>=4 and obj.is_closed():
      typ=obj.tags['building'];kind='building'
      if not any(s.intersects_xy(p,first.lon,first.lat) for p in inner.values()):continue
