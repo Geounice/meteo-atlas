@@ -24,7 +24,7 @@ async function validateFrontend(files) {
     assert(new Set(ids).size===ids.length,'Duplicate HTML IDs '+page);
   }
   const f=files['assets/forecast.js'],a=files['assets/archives.js'];
-  const webcams=new Function(take(f,'function stationWebcams()','function initWebcams()')+';return stationWebcams()')();
+  const webcams=new Function(files['assets/stations.js']+';return stationWebcams()')();
   const html=files['index.html'],urls=new Set();
   assert(html.includes('id="webcamJump"')&&html.includes('id="webcamSelect"')&&
     html.indexOf('id="webcamPanel"')>html.indexOf('id="localDaily"')&&html.includes('id="localDaily"'),'Local webcam panel misplaced');
@@ -150,3 +150,40 @@ async function validateFrontend(files) {
   return 'Frontend checks passed: assets, syntax, HTML IDs, Paris day picker, legend, snow mask, Nice crop, IFS intervals, phase, local totals, altitude, webcams, ski reports, daily AROME summary and archives.';
 }
 console.log(await validateFrontend(files));
+
+// Validate the published inputs and the interpolation actually used by the viewer.
+async function validateTerrain() {
+  function check(ok,msg) {if(!ok) throw Error(msg);}
+  const read=p=>readFileSync(resolve(root,p));
+  const html=read('pistes.html').toString();
+  const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
+  check(new Set(ids).size===ids.length,'Duplicate IDs on terrain page');
+  check(files['assets/stations.js'].includes('pistes.html?station=')&&html.includes('assets/pistes.js?v='),'Missing ski links');
+  const {domain,projector,distance}=await import('data:text/javascript;base64,'+read('assets/domain.js').toString('base64'));
+  const cams=new Function(files['assets/stations.js']+';return stationWebcams()')();
+  for (const [id,station] of cams) {
+    const base='assets/ski/'+id;
+    const data=JSON.parse(read(base+'.json'));
+    const img=read(base+'.webp');
+    check(img.toString('ascii',8,12)==='WEBP'&&img.readUInt32LE(4)+8===img.length,'Incomplete terrain texture '+id);
+    const bytes=read(base+'.bin');
+    const area=domain(data,bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+    const {t,halfWidth,routes,cameras,height}=area;
+    check(data.name===id && html.includes('value="'+id+'"'),'Incorrect station '+id);
+    check(cameras.length===station.views.length,'Incorrect camera count '+id);
+    check(routes.some(r=>r.lift)&&routes.some(r=>!r.lift),'Missing trails or lifts '+id);
+    check(routes.every(r=>r.length>0&&r.high>=r.low&&r.points.length>=2),'Invalid route '+id);
+    const coords=[...cameras,...routes.flatMap(r=>r.points)];
+    check(coords.every(([x,y,z])=>Math.abs(x)<halfWidth&&Math.abs(y)<halfWidth&&z>500&&z<3300),'Coordinates outside terrain '+id);
+    check(height(-halfWidth,halfWidth)===t.z[0]&&height(halfWidth,-halfWidth)===t.z.at(-1),'DEM orientation '+id);
+    const mid=Math.floor(t.z.length/2);
+    check(height(t.step/2,-t.step/2)===(t.z[mid]+t.z[mid+t.n+1])/2,'DEM diagonal '+id);
+    const line=area.contour(Math.round(height(0,0)));
+    check(line.length&&line.flat().every(([x,y,z])=>Math.abs(height(x,y)-z)<.001)&&!area.contour(null).length,'Wrong snow contour '+id);
+  }
+  const project=projector({cx:0,cy:0,cz:0,width:400,height:500,eye:1000,angle:0,tilt:Math.PI/4,scale:2});
+  const [x,y]=project([15,10,10]);
+  check(x===230&&Math.abs(y-250+20*Math.SQRT2)<1e-6&&distance(3,5,[0,0],[6,0])===5,'Camera or hit test');
+  console.log('Terrain checks passed: station links, relief, textures, ski trails, lifts, camera positions, snowline and projection.');
+}
+await validateTerrain();

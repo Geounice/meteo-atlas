@@ -28,6 +28,27 @@ const skiLevels = [
   ['rouges','Rouges','#ff747d'], ['noires','Noires','#101622']
 ];
 
+function stationWebcams(){
+ const photo=(name,key)=>({name,url:'https://www.trinum.com/ibox/ftpcam/'+key+'.jpg'});
+ const video=(name,url)=>({name,url,video:true});
+ const colmiane=(name,n)=>video(name,'https://g0.ipcamlive.com/player/player.php?alias=colmiane'+n);
+ return new Map([
+  ['colmiane',{source:'https://colmiane.axess.shop/fr/Home',views:[
+   colmiane('Plateau',4),colmiane('Départ du télésiège',3),colmiane('Sommet du Pic',2),colmiane('L’Orange',1)
+  ]}],
+  ['auron',{source:'https://www.stationsnicecotedazur.com/fr/webcam/auron/',views:[
+   photo('Village','auron_village'),photo('Chastellares','auron_depart-las-donnas'),
+   photo('Blainon','auron_blainon'),photo('Berchia','auron_berchia')
+  ]}],
+  ['isola2000',{source:'https://www.stationsnicecotedazur.com/fr/webcam/isola-2000/',views:[
+   photo('Chastillon','isola-2000_station'),photo('Centre station','isola-2000_centre-station'),
+   photo('Front de neige','isola-2000_front-de-neige'),
+   video('Vidéo · Front de neige','https://camstreamer.com/embed/m7H1OXz3Q89jxiGdcZDs4lAY9KxubSJrkDMsnUEk'),
+   photo('Tête Cabane','isola-2000_tete-cabane'),photo('Sistron','isola-2000_sistron')
+  ]}]
+ ])
+}
+
 function parseSnow(feed, slug, now) {
   const snow = feed?.stations?.find(s => s.id === slug)?.neige;
   const time = Date.parse(snow?.releveLe);
@@ -225,7 +246,8 @@ function initStationPanel({$,dateKey,hourFormatter,wxText,wxIcon}) {
     if (!resort) return;
     $('skiTitle').textContent = 'Neige · '+point.name;
     $('mapDetail').textContent = resort.mapDetail;
-    $('skiMap').href = resort.map;
+    $('skiMap').href = 'pistes.html?station='+point.id;
+    $('skiPaper').href = resort.map;
     $('snowOfficial').href = resort.bulletin;
     $('skiCredit').href = 'https://skiradar.fr/stations/'+resort.slug;
     $('mfOfficial').href = 'https://meteofrance.com/meteo-montagne/'+resort.forecast;

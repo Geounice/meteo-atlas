@@ -323,7 +323,8 @@ dialog::backdrop{background:#071d3c75;backdrop-filter:blur(6px);-webkit-backdrop
 #lastSnow{padding-top:10px}
 #skiMap{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:16px 0 3px;padding:12px 14px;border-radius:16px;background:var(--active);color:var(--ink);font-weight:620;font-size:16px;text-decoration:none}
 #skiMap span{flex:1}
-#mapDetail{color:inherit;display:block;font-weight:460;font-size:12px;margin-top:2px}
+#skiMap small{color:inherit;display:block;font-weight:460;font-size:12px;margin-top:2px}
+#mapDetail{font-weight:450}
 #skiMap .symbol:last-child{width:19px}
 .ski-links,.ski-links a,.ski-links>span,#skiListen span{display:flex;align-items:center;gap:3px}
 .ski-links{justify-content:space-between;flex-wrap:wrap;line-height:1.25;color:var(--muted);font-size:12px}
