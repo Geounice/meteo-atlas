@@ -526,10 +526,10 @@ function showLocalHourly(){
  panel.hidden=false
 }
 function showLocalWeather(data,p){
- // Keep a webcam opened during a slow forecast request in view as the rows appear.
- const webcam=$('webcamPanel');
- const keepCamera=!localData&&!webcam.hidden&&webcam.contains(document.activeElement)
-  &&webcam.getBoundingClientRect().top<innerHeight&&webcam.getBoundingClientRect().bottom>0;
+ // Keep the requested station panel in view when opened during a slow forecast request as the rows appear.
+ const focusedPanel=$('skiPanel').contains(document.activeElement)?$('skiPanel'):$('webcamPanel');
+ const keepPanel=!localData&&!focusedPanel.hidden&&focusedPanel.contains(document.activeElement)
+  &&focusedPanel.getBoundingClientRect().top<innerHeight&&focusedPanel.getBoundingClientRect().bottom>0;
  localData=data;let cur=data.current||{},d=data.daily,el=$('localDaily');el.replaceChildren();$('localPlaceName').textContent=p.name;$('localNow').innerHTML='<span class="current-temp">'+localRound(cur.temperature_2m)+'</span><span class="conditions">'+wxIcon(cur.weather_code,cur.is_day!==0)+wxText(cur.weather_code)+'</span>';
  $('localExtremes').textContent='Max. '+localRound(d.temperature_2m_max?.[0])+'    Min. '+localRound(d.temperature_2m_min?.[0]);
  const elevation=Number.isFinite(data.elevation)?Math.round(data.elevation):null;
@@ -546,7 +546,7 @@ function showLocalWeather(data,p){
  el.append(row)
  }
  $('localWxStatus').textContent='';$('localWxStatus').hidden=true;showLocalHourly();
- if(keepCamera)webcam.scrollIntoView({block:'center',behavior:'instant'})
+ if(keepPanel)focusedPanel.scrollIntoView({block:focusedPanel.id==='skiPanel'?'start':'center',behavior:'instant'})
 }
 
 // ── 10 · Prévisions locales d’ensemble ──
@@ -645,7 +645,7 @@ function buildPointForecast(raw,p){
 async function loadLocalWeather(force=false){
  if(!localOnly&&zone!=='nice')return;let base=localPlaces.get(localPlaceId)||localFavorites[0],p=syncAltitudeMenu(base),cacheKey=localPointKey(p);if(localRequest)localRequest.abort();localRequest=new AbortController();let signal=localRequest.signal,cache=localForecastCache.get(cacheKey);
  $('localPlaceName').textContent=p.name;
- syncWebcams(p);
+ syncWebcams(p);syncSki(p,force);
  if(!force&&cache&&Date.now()-cache.at<15*60000){showLocalWeather(cache.data,p);if(cache.data.daily.time.length<10){$('localWxStatus').hidden=false;$('localWxStatus').textContent='Seulement '+cache.data.daily.time.length+' jours disponibles dans le jeu de données ECMWF.'}return}
  localData=null;$('localNow').textContent='—';$('localExtremes').textContent='';$('localAltitude').textContent='';$('localDaily').replaceChildren();$('localHourlyPanel').hidden=true;let status=$('localWxStatus');status.hidden=false;status.textContent='Chargement des prévisions ECMWF…';
  try{
@@ -890,9 +890,10 @@ function initWebcams(){
  }
 }
 const syncWebcams=initWebcams();
+const syncSki=typeof initStationPanel==='function'?initStationPanel({$,dateKey,hourFormatter,wxText,wxIcon}):()=>{};
 
 // ── 12 · Initialisation et événements ──
-function syncLocalWeather(force=false){$('localForecast').hidden=!localOnly&&zone!=='nice';if($('localForecast').hidden){syncWebcams(null);if(localRequest)localRequest.abort();return}loadLocalPlaces();loadLocalWeather(force)}
+function syncLocalWeather(force=false){$('localForecast').hidden=!localOnly&&zone!=='nice';if($('localForecast').hidden){syncWebcams(null);syncSki(null);if(localRequest)localRequest.abort();return}loadLocalPlaces();loadLocalWeather(force)}
 localMenu();$('localElevationSelect').onchange=()=>{localAltitudeChoices.set(localPlaceId,$('localElevationSelect').value);loadLocalWeather()};$('localPlace').onchange=()=>{localPlaceId=$('localPlace').value;try{localStorage.setItem('meteoAtlas.localPlace',localPlaceId)}catch(e){}loadLocalWeather()};
 document.querySelectorAll('[data-local-hour]').forEach(b=>b.onclick=()=>{localHourlyMode=b.dataset.localHour;document.querySelectorAll('[data-local-hour]').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-pressed',String(x===b))});showLocalHourly()});
 function step(n){if(!dataset)return;let el=$('hour'),i=Number(el.value);el.value=Math.max(0,Math.min(Number(el.max),i+n));rememberValidity();render()}

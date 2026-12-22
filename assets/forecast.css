@@ -260,7 +260,6 @@ dialog::backdrop{background:#071d3c75;backdrop-filter:blur(6px);-webkit-backdrop
 }
 /* Mountain webcams share the station selection, independently of forecast altitude. */
 #localElevationGroup{display:flex;align-items:center;gap:8px;max-width:100%}
-#webcamJump{min-height:38px;display:flex;align-items:center;gap:6px;position:relative;padding:0 14px;border-radius:22px;box-shadow:inset 0 0 0 1px #ffffff22;font-size:14px;font-weight:600}
 #webcamJump::before{content:"";position:absolute;inset:-3px 0}
 #webcamJump .symbol{width:18px;height:18px}
 #webcamPanel{min-width:0;scroll-margin-block:14px}
@@ -289,4 +288,76 @@ dialog::backdrop{background:#071d3c75;backdrop-filter:blur(6px);-webkit-backdrop
 #webcamTime.stale{color:#ffdc94}
 @media(min-width:1000px){
  #webcamPanel{grid-column:1;align-self:start}
+}
+
+/* Mountain reports use the same local selection and safe areas as the webcams. */
+#localElevationGroup{flex-wrap:wrap;justify-content:center}
+#skiJump,#webcamJump{display:flex;align-items:center;justify-content:center;gap:5px;min-height:38px;position:relative;padding:0 12px;border-radius:22px;box-shadow:inset 0 0 0 1px #ffffff22;font-size:14px;font-weight:600}
+#skiJump::before{content:"";position:absolute;inset:-3px 0}
+#skiJump .symbol{width:18px;height:18px}
+#skiPanel{min-width:0;scroll-margin-block:14px;font-variant-numeric:tabular-nums}
+#skiPanel:focus-visible{outline:2px solid var(--accent);border-radius:24px}
+#skiPanel p,#skiPanel ul{margin:0}
+#skiPanel .forecast-heading{min-height:49px}
+#skiPanel .forecast-heading b{letter-spacing:.25px}
+#skiPanel .forecast-heading .symbol{width:18px;height:18px}
+#skiReload{background:transparent;display:grid;place-items:center;margin-right:-10px;width:44px;padding:0}
+#skiReload[aria-busy=true]{opacity:.5}
+#skiPanel #snowStatus,#skiPanel #skiModel{color:var(--muted);font-size:13px;line-height:1.4;padding-top:13px}
+#skiPanel #snowStatus.older,#speechStatus{color:#ffdc94}
+.ski-stats,.ski-depth{display:grid;align-items:center;grid-template-columns:1fr 1fr}
+.ski-stats{padding:11px 0 12px}
+.ski-stats>div+div{padding-left:16px;border-left:1px solid var(--line)}
+.ski-stats small,.ski-depth div,#lastSnow{color:var(--muted);font-size:13px;font-weight:500}
+.ski-stats strong{display:block;font-size:34px;line-height:1.12;font-weight:570;letter-spacing:-1.35px;padding-top:4px}
+.ski-stats strong span{font-size:20px;letter-spacing:-.7px;font-weight:440;color:var(--muted)}
+#runsByColor{list-style:none;padding:0 0 14px;display:grid;grid-template-columns:repeat(4,1fr);gap:5px;text-align:center}
+#runsByColor:empty{display:none}
+#runsByColor li{background:var(--soft);border-radius:13px;padding:9px 0 7px;font-size:15px;font-weight:600}
+#runsByColor span{display:flex;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:500;color:var(--muted);margin-bottom:4px}
+#runsByColor span:before{content:'';border-radius:50%;width:9px;height:9px;background:var(--run);box-shadow:inset 0 0 0 1px #fff5}
+.ski-depth{border-top:1px solid var(--line);grid-template-columns:1fr minmax(0,1.3fr) 1fr;padding:13px 0 1px;gap:8px}
+.ski-depth div:last-child{text-align:right}
+.ski-depth svg{width:100%;margin:auto;max-width:118px;color:var(--accent)}
+.ski-depth b{display:block;color:var(--text);font-size:21px;font-weight:560;letter-spacing:-.55px;margin-top:3px}
+#lastSnow{padding-top:10px}
+#skiMap{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:16px 0 3px;padding:12px 14px;border-radius:16px;background:var(--active);color:var(--ink);font-weight:620;font-size:16px;text-decoration:none}
+#skiMap span{flex:1}
+#mapDetail{color:inherit;display:block;font-weight:460;font-size:12px;margin-top:2px}
+#skiMap .symbol:last-child{width:19px}
+.ski-links,.ski-links a,.ski-links>span,#skiListen span{display:flex;align-items:center;gap:3px}
+.ski-links{justify-content:space-between;flex-wrap:wrap;line-height:1.25;color:var(--muted);font-size:12px}
+.ski-links a{min-height:44px;text-decoration:none;font-weight:550}
+.ski-links a:hover{text-decoration:underline}
+.ski-links .symbol{width:15px;height:15px}
+#skiListen{display:grid;place-items:center;height:44px;min-width:96px;position:relative;background:none;color:var(--text);font-size:14px;letter-spacing:0;font-weight:590;padding:0 9px;margin-right:-3px}
+#skiListen:before{content:"";position:absolute;inset:5px 0;background:var(--soft);border-radius:19px}
+#skiListen span{gap:5px}
+#skiListen[aria-pressed=false] span+span,#skiListen[aria-pressed=true] span:first-child{display:none}
+#skiListen[aria-pressed=true] .symbol{fill:currentColor}
+#skiPeriods{display:grid;grid-template-columns:repeat(auto-fit,minmax(28%,1fr));padding-top:14px;align-items:start}
+#skiPeriods>div{display:grid;justify-items:center;gap:4px;padding:0 4px;color:var(--muted);font-size:13px;text-align:center}
+#skiPeriods>div+div{border-left:1px solid var(--line)}
+#skiPeriods b{color:var(--text);font-size:22px;font-weight:530;letter-spacing:-.6px}
+#skiPeriods small{font-size:12px}
+#skiPanel #skiSummary,#skiPanel #speechStatus{padding:12px 0;font-size:15px;line-height:1.45}
+.ski-day .ski-links{border-top:1px solid var(--line)}
+@media(max-width:385px){
+ #localElevationGroup{gap:6px}
+ #localElevationGroup .height,#webcamJump,#skiJump{padding:0 9px;font-size:13px;gap:4px}
+ #localElevationGroup .height b{font-size:13px}
+}
+@media(max-width:350px){
+ #localElevationGroup .height>.symbol:first-child,#skiJump .symbol{display:none}
+ #runsByColor span{font-size:11px;gap:3px}
+ #runsByColor span:before{width:7px;height:7px}
+ .ski-stats small,.ski-links{font-size:11px}
+ .ski-stats>div+div{padding-left:10px}
+ #skiPeriods>div{padding:0 2px}
+}
+@media(min-width:1000px){
+ #localForecast.with-ski .daily-panel{grid-row:1/5}
+ #localForecast.with-ski #webcamPanel{grid-row:5}
+ #localForecast.with-ski .local-source{grid-row:6}
+ #skiPanel{grid-column:2;grid-row:5/8;display:flex;flex-direction:column;gap:16px;align-self:start}
 }

@@ -9,6 +9,7 @@ Application web statique de cartographie météorologique pour Safari, mobile et
 | `index.html` | Structure des prévisions |
 | `assets/atlas.css` | Navigation commune, thèmes clair et sombre et marges de sécurité pour iOS |
 | `assets/forecast.css` | Styles des prévisions, mobile et ordinateur |
+| `assets/stations.js` | Plans des pistes, enneigement, ouvertures et synthèse vocale AROME |
 | `assets/forecast.js` | Modèles, catalogues GRIB, interpolation, cartographie, zoom, prévisions locales et graphiques |
 | `archives-v42.html` | Structure des archives et comparaisons |
 | `assets/archives.css` | Styles des archives et comparaisons |
@@ -27,6 +28,14 @@ Les branches de données (`runs-*`, `phase-ifs-*`, `native-*` et les anciennes b
 Sous les prévisions locales, [La Colmiane](https://colmiane.axess.shop/fr/Home) propose quatre lecteurs vidéo, [Auron](https://www.stationsnicecotedazur.com/fr/webcam/auron/) quatre vues photo et [Isola 2000](https://www.stationsnicecotedazur.com/fr/webcam/isola-2000/) cinq vues photo et un lecteur vidéo. Les horaires de diffusion dépendent des stations.
 
 Seule la vue sélectionnée se charge à l’écran. Pour les photos, le navigateur vérifie chaque minute si une nouvelle image est disponible. L’heure affichée correspond à la dernière modification du fichier chez le fournisseur, en heure de Paris. Les sources sont regroupées dans `stationWebcams()` dans `assets/forecast.js`.
+
+## Neige, pistes et météo du jour
+
+Le bouton **Pistes** ouvre le bulletin de la station sélectionnée sous les webcams. Les cartes et bulletins officiels sont liés depuis les fiches de [La Colmiane](https://colmiane.com/bulletin-d-enneigement.html), [Auron](https://hiver.auron.com/bulletin-des-pistes/) et [Isola 2000](https://isola2000.com/informations-meteo-et-etat-des-pistes/). À Isola 2000, le plan est aux pages 10 et 11 du guide hiver 2026–2027.
+
+Les hauteurs de neige et les ouvertures viennent du [flux public SkiRadar](https://www.data.gouv.fr/dataservices/skiradar-feed-json-des-stations-de-ski-francaises) pour les Alpes du Sud. Les chiffres utilisent le relevé daté du domaine, y compris les dénominateurs. L’application distingue les valeurs absentes des zéros et masque les relevés vieux de 48 heures ou plus. Les chiffres dépendent de la dernière déclaration de chaque station. Un bulletin prévisionnel publié pour le lendemain sur le site de la station peut en différer.
+
+Le résumé météo et sa lecture par la voix du navigateur utilisent le [modèle AROME de Météo-France via Open-Meteo](https://open-meteo.com/en/docs/meteofrance-api). Météo Atlas compose le texte à partir des échéances de 9 h, 13 h et 17 h et des valeurs journalières à l’altitude choisie. La prévision officielle de Météo-France est accessible séparément. La date de prévision est contrôlée en heure de Paris. Les relevés et prévisions sont vérifiés toutes les 15 minutes quand la fiche reste ouverte.
 
 ## Développement
 

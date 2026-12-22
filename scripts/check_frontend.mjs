@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve,dirname } from 'node:path';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-const paths=['index.html','archives-v42.html','assets/atlas.css','assets/forecast.css','assets/forecast.js','assets/archives.css','assets/archives.js'];
+const paths=['index.html','archives-v42.html','assets/atlas.css','assets/forecast.css','assets/forecast.js','assets/stations.js','assets/archives.css','assets/archives.js'];
 const files=Object.fromEntries(paths.map(p=>[p,readFileSync(resolve(root,p),'utf8')]));
 async function validateFrontend(files) {
   function assert(ok,message) { if(!ok) throw new Error(message); }
@@ -39,6 +39,26 @@ async function validateFrontend(files) {
       urls.add(url.href);
     }
   }
+  const ski=new Function(files['assets/stations.js']+';return {skiResorts,parseSnow,skiDay,skiWeatherURL}')();
+  assert(html.includes('src="assets/stations.js?v=')&&html.indexOf('id="skiPanel"')>html.indexOf('id="webcamPanel"'),'Station reports missing');
+  for(const [id,resort] of Object.entries(ski.skiResorts)){
+    assert(webcams.has(id)&&/^https:\/\//.test(resort.map)&&/^https:\/\//.test(resort.bulletin)&&/\/\d{6}$/.test(resort.forecast),'Bad mountain source '+id);
+  }
+  const clock=Date.parse('2026-12-22T21:00Z');
+  const sample={releveLe:'2026-12-22T09:00Z',pistesOuvertes:0,pistesTotal:18,basCm:0,hautCm:null,
+    pistesParNiveau:{vertes:{ouvertes:0,total:5},bleues:{ouvertes:0,total:5},rouges:{ouvertes:0,total:6},noires:{ouvertes:0,total:2}}};
+  const getSnow=(patch={},at=clock)=>ski.parseSnow({stations:[{id:'auron',neige:null},{id:'la-colmiane',neige:{...sample,...patch}}]},'la-colmiane',at);
+  const closed=getSnow();
+  assert(closed.runs[0]===0&&closed.lower===0&&closed.upper===null&&closed.lifts===null&&closed.colors.length===4,'Unknown snow data confused with zero');
+  assert(!getSnow({pistesOuvertes:undefined}).runs&&!getSnow({pistesOuvertes:19}).runs&&!getSnow({pistesOuvertes:2}).colors.length,'Invalid ski counts or colors');
+  assert(!getSnow({},clock+36*3600000)&&!getSnow({releveLe:'bad'})&&!getSnow({releveLe:'2026-12-24T05:00Z'}),'Expired or future report');
+  const url=new URL(ski.skiWeatherURL({lat:44.2,lon:6.9,elevation:2200}));
+  assert(url.searchParams.get('models')==='meteofrance_arome_france'&&url.searchParams.get('elevation')==='2200'&&url.searchParams.get('timezone')==='Europe/Paris','AROME point mismatch');
+  const parisDay='2026-12-23';
+  const wxDay={daily:{time:[parisDay],snowfall_sum:[null],precipitation_sum:[null]},hourly:{time:[parisDay+'T09:00',parisDay+'T13:00'],weather_code:[71,null],temperature_2m:[-1,null]}};
+  const skiBrief=ski.skiDay(wxDay,parisDay,()=> 'Neige');
+  assert(skiBrief.periods.length===1&&skiBrief.voice.includes('moins 1 degré')&&!skiBrief.summary,'Missing AROME values became forecasts');
+  assert(!ski.skiDay(wxDay,'2026-12-22',String),'Wrong Paris day in voice forecast');
   const groupDays=new Function(take(f,'const hourFormatter=','function buildDayPicker(')+';return groupForecastDays')();
   for(const [date,length] of [['2026-03-29',23],['2026-10-25',25],['2026-12-17',24]]){
     const times=Array.from({length:30},(_,i)=>Date.parse(date+'T00:00Z')/1000+3600*(i-3));
@@ -127,6 +147,6 @@ async function validateFrontend(files) {
   assert(low.elevation===1600&&high.elevation===2200&&native.altitudeMode==='native'&&native.elevation===undefined&&invalid.elevation===1600,'Station altitude regression');
   assert(new Set([low,high,native].map(altitude.localPointKey)).size===3,'Altitude cache isolation regression');
   assert(altitude.localPointAtAltitude({id:'nice'}).altitudeMode==='auto','Automatic elevation regression');
-  return 'Frontend checks passed: assets, syntax, HTML IDs, Paris day picker, legend, snow mask, Nice crop, IFS intervals, phase, local totals, altitude, webcams and archives.';
+  return 'Frontend checks passed: assets, syntax, HTML IDs, Paris day picker, legend, snow mask, Nice crop, IFS intervals, phase, local totals, altitude, webcams, ski reports, daily AROME summary and archives.';
 }
 console.log(await validateFrontend(files));
