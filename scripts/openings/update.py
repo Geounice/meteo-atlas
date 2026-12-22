@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 from urllib.request import urlopen
 import isola_lumiplan as isola
+import espace_lumiere
 
 BASE = Path(__file__).resolve().parents[2]
 OUT = BASE/'ski-output'
@@ -67,3 +68,17 @@ if __name__ == '__main__':
         if forecast:
             report['forecast'] = forecast
     write('isola2000', report)
+    for station in ('lafoux','praloup'):
+        path = OUT/f'{station}.json'
+        try:
+            result = espace_lumiere.collect(geo(station))
+            # Les totaux et les états individuels ont chacun leur date de validité.
+            if not result.get('neige') and path.exists():
+                last = json.loads(path.read_text()).get('neige')
+                if last:
+                    result['neige'] = last
+            write(station, result)
+        except Exception as error:
+            print(station, 'bulletin indisponible', type(error).__name__)
+            if not path.exists():
+                write(station, {'station':station,'byId':{},'bulletinAt':None})
