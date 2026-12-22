@@ -1,0 +1,60 @@
+name: Ouvertures des domaines skiables
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/openings/**'
+      - '.github/workflows/ski_reports.yml'
+  schedule:
+    - cron: '4,14,24,34,44 6-16 * 1-4,12 *'
+    - cron: '54 6-16 * 1-4,12 *'
+    - cron: '19 4,17,20,23 * 1-4,12 *'
+permissions:
+  contents: write
+concurrency:
+  group: ski-reports
+  cancel-in-progress: false
+jobs:
+  bulletins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tester les statuts et leurs heures de validité
+        run: python -m unittest discover -s scripts/openings
+      - name: Conserver les derniers bulletins datés
+        run: |
+          url="https://github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$url" ski-reports; then
+            git clone -q --depth 1 -b ski-reports "$url" ski-output
+          else
+            git init -q -b ski-reports ski-output
+          fi
+      - name: Vérifier les bulletins publics
+        env:
+          FREQUENT: ${{ github.event.schedule == '4,14,24,34,44 6-16 * 1-4,12 *' }}
+        run: |
+          if [ "$FREQUENT" = "true" ]; then
+            python scripts/openings/update.py
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+            python -m pip install Pillow
+            python scripts/openings/update.py --daily
+          fi
+      - name: Publier les changements sur la branche de données
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd ski-output
+          git add -- '*.json'
+          git diff --cached --quiet && exit 0
+          git config user.name "Meteo Atlas Bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Actualiser les ouvertures des domaines"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:ski-reports
