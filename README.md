@@ -9,6 +9,7 @@ Application web statique de cartographie météorologique pour Safari, mobile et
 | `index.html` | Structure des prévisions |
 | `assets/atlas.css` | Navigation commune, thèmes clair et sombre et marges de sécurité pour iOS |
 | `assets/forecast.css` | Styles des prévisions, mobile et ordinateur |
+| `assets/openings.js`, `scripts/openings/` | Collecte, validité et affichage des états individuels |
 | `assets/stations.js` | Plans des pistes, enneigement, ouvertures et synthèse vocale AROME |
 | `pistes.html`, `assets/pistes.css`, `assets/pistes.js` | Plan interactif des domaines, gestes et fiches |
 | `assets/domain.js`, `assets/surface.js`, `assets/trails.js` | Projection, terrain WebGL ou Canvas et tracés sélectionnables |
@@ -26,25 +27,33 @@ Application web statique de cartographie météorologique pour Safari, mobile et
 
 Les branches de données (`runs-*`, `phase-ifs-*`, `native-*` et les anciennes branches de secours) sont distinctes du code de l'application. Ne pas les supprimer lors d'un nettoyage de la branche main.
 
-## Webcams dans Météo 06
+## Webcams dans Météo locale
 
-Sous les prévisions locales, [La Colmiane](https://colmiane.axess.shop/fr/Home) propose quatre lecteurs vidéo, [Auron](https://www.stationsnicecotedazur.com/fr/webcam/auron/) quatre vues photo et [Isola 2000](https://www.stationsnicecotedazur.com/fr/webcam/isola-2000/) cinq vues photo et un lecteur vidéo. Les horaires de diffusion dépendent des stations.
+Sous les prévisions locales, [La Colmiane](https://colmiane.axess.shop/fr/Home) propose quatre lecteurs vidéo, [Auron](https://www.stationsnicecotedazur.com/fr/webcam/auron/) quatre vues photo et [Isola 2000](https://www.stationsnicecotedazur.com/fr/webcam/isola-2000/) cinq vues photo et un lecteur vidéo. [La Foux d’Allos](https://www.valdallos.com/webcams.html) et [Pra Loup](https://www.praloup.com/webcams/) proposent respectivement quatre et trois panoramas. Les horaires de diffusion dépendent des stations.
 
 Seule la vue sélectionnée se charge à l’écran. Pour les photos, le navigateur vérifie chaque minute si une nouvelle image est disponible. L’heure affichée correspond à la dernière modification du fichier chez le fournisseur, en heure de Paris. Les sources sont regroupées dans `stationWebcams()` dans `assets/stations.js`.
 
 ## Neige, pistes et météo du jour
 
-Le bouton **Pistes** ouvre le bulletin de la station sélectionnée sous les webcams. Les cartes et bulletins officiels sont liés depuis les fiches de [La Colmiane](https://colmiane.com/bulletin-d-enneigement.html), [Auron](https://hiver.auron.com/bulletin-des-pistes/) et [Isola 2000](https://isola2000.com/informations-meteo-et-etat-des-pistes/). À Isola 2000, le plan est aux pages 10 et 11 du guide hiver 2026–2027.
+Le plan en relief se trouve sous la météo actuelle. Le bouton **Pistes** y amène directement. Sous la carte, les raccourcis **Enneigement** et **Bulletin montagne** mènent aux documents et aux chiffres de la station. Les cartes et bulletins officiels sont liés depuis les fiches de [La Colmiane](https://colmiane.com/bulletin-d-enneigement.html), [Auron](https://hiver.auron.com/bulletin-des-pistes/) et [Isola 2000](https://isola2000.com/informations-meteo-et-etat-des-pistes/). À Isola 2000, le plan est aux pages 10 et 11 du guide hiver 2026–2027.
 
-Les hauteurs de neige et les ouvertures viennent du [flux public SkiRadar](https://www.data.gouv.fr/dataservices/skiradar-feed-json-des-stations-de-ski-francaises) pour les Alpes du Sud. Les chiffres utilisent le relevé daté du domaine, y compris les dénominateurs. L’application distingue les valeurs absentes des zéros et masque les relevés vieux de 48 heures ou plus. Les chiffres dépendent de la dernière déclaration de chaque station. Un bulletin prévisionnel publié pour le lendemain sur le site de la station peut en différer.
+Les hauteurs de neige et les ouvertures viennent notamment du [flux public SkiRadar](https://www.data.gouv.fr/dataservices/skiradar-feed-json-des-stations-de-ski-francaises) pour les Alpes du Sud. Les chiffres utilisent le relevé daté du domaine, y compris les dénominateurs. L’application distingue les valeurs absentes des zéros et masque les relevés vieux de 48 heures ou plus. Les chiffres dépendent de la dernière déclaration de chaque station. Un bulletin prévisionnel publié pour le lendemain sur le site de la station peut en différer.
+
+Les fiches distinguent le texte du [bulletin montagne de Météo-France](https://services.meteofrance.com/prevision/previ-info) de la synthèse locale. Un PDF ou une photo (JPEG, PNG) s’ouvre localement par une URL temporaire. Le site ne conserve pas le document et ne le transmet à aucun serveur. Le changement de département retire le fichier. [La Foux](https://www.valdallos.com/piste-val-d-allos-la-foux.html) diffuse en plus son propre bulletin avec une rubrique « Prévisions et tendances » via Lumiplan. L'auteur de cette rubrique n'est pas indiqué.
 
 Le résumé météo et sa lecture par la voix du navigateur utilisent le [modèle AROME de Météo-France via Open-Meteo](https://open-meteo.com/en/docs/meteofrance-api). Météo Atlas compose le texte à partir des échéances de 9 h, 13 h et 17 h et des valeurs journalières à l’altitude choisie. La prévision officielle de Météo-France est accessible séparément. La date de prévision est contrôlée en heure de Paris. Les relevés et prévisions sont vérifiés toutes les 15 minutes quand la fiche reste ouverte.
 
 ## Plans interactifs
 
-Depuis **Météo 06 → Pistes → Plan interactif 3D**, choisir [Auron](pistes.html?station=auron), [Isola 2000](pistes.html?station=isola2000) ou [La Colmiane](pistes.html?station=colmiane). La carte charge uniquement les données géographiques du domaine choisi. Le [guide de génération](scripts/terrain/README.md) décrit le relief Copernicus, les tracés OpenStreetMap, le fond ESA WorldCover et leurs licences.
+Ouvrir la fiche de la station dans **Météo locale** ou toucher **Agrandir** pour explorer le domaine en plein écran. Les liens directs sont [Auron](index.html?station=auron#local), [Isola 2000](index.html?station=isola2000#local), [La Colmiane](index.html?station=colmiane#local), [La Foux d’Allos](index.html?station=lafoux#local) et [Pra Loup](index.html?station=praloup#local). La carte charge uniquement les données géographiques du domaine choisi. Le [guide de génération](scripts/terrain/README.md) décrit le relief Copernicus, les tracés OpenStreetMap, le fond ESA WorldCover et leurs licences.
 
-Déplacer avec un doigt et zoomer ou tourner avec deux. La flèche circulaire règle aussi la rotation et l’inclinaison. Sur ordinateur, utiliser la molette et le bouton droit. Le bouton de localisation affiche une position ponctuelle pendant 90 secondes au maximum. Elle reste dans le navigateur. Les mesures d’une piste portent sur le tronçon sélectionné. Les couleurs décrivent sa difficulté. Consulter le bulletin officiel pour les ouvertures individuelles.
+Déplacer avec un doigt et zoomer ou tourner avec deux. La flèche circulaire règle aussi la rotation et l’inclinaison. Sur ordinateur, utiliser la molette et le bouton droit. Le bouton de localisation affiche une position ponctuelle pendant 90 secondes au maximum. Elle reste dans le navigateur. Les mesures d’une piste portent sur le tronçon sélectionné. Le bouton **Difficulté** affiche les niveaux. En mode **Ouvertures**, toucher un état dans la légende pour isoler les tracés concernés. Le vert indique une ouverture, le rouge une fermeture, les pointillés une prévision, le violet une prévision partielle et le gris une information absente. La lecture automatique des documents de station et l’association aux tracés peuvent comporter des erreurs. Respecter les consignes des pisteurs et le balisage.
+
+La tâche [ski_reports.yml](.github/workflows/ski_reports.yml) publie les données datées sur la branche `ski-reports`. Elle s’exécute de décembre à avril, en journée toutes les dix minutes pour les états individuels des trois stations équipées et environ toutes les heures pour les documents prévisionnels. Les horaires de GitHub Actions sont indicatifs. Le navigateur contrôle les dates en heure de Paris et retire les états échus.
+
+- À Auron, La Colmiane et Isola, les prévisions sont lues dans les documents publics de la station. Les cellules vides restent inconnues. À Isola, les relevés récents de Lumiplan ont priorité sur les prévisions.
+- [La Foux](https://www.valdallos.com/piste-val-d-allos-la-foux.html) fournit ses états via Lumiplan et [Pra Loup](https://www.praloup.ski/fr/ouverture-pistes) via DigiSnow. Les états de ces flux expirent au plus tard après 15 minutes. Un état de liaison exige une mention explicite de la station.
+- Pour Pra Loup, le bilan et le secours de journée utilisent les [données LiftRadar](https://liftradar.eu/fr/api) sous [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), issues de [Pra Loup](https://www.praloup.com/) et de [Météo-France](https://meteofrance.com/). Le rapprochement avec les tracés est effectué par Météo Atlas. Les états individuels de secours sont limités à deux heures et ne dépassent pas 15 h 30. Les totaux restent ceux du bilan daté et ne sont jamais recalculés d’après les segments OSM.
 
 Le volet Météo utilise la sélection automatique d’[Open-Meteo](https://open-meteo.com/) pour les 24 heures à venir, au même point et à trois altitudes. S’il y a des précipitations et que le modèle renseigne la limite pluie-neige, le trait violet correspond à cette altitude sur le relief. La surface neigeuse dessinée reste illustrative.
 

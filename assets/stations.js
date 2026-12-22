@@ -20,6 +20,20 @@ const skiResorts = {
     bulletin: 'https://isola2000.com/informations-meteo-et-etat-des-pistes/',
     map: 'https://isola2000.com/wp-content/uploads/2026/12/guide-pratique-hiver-web.pdf#page=10',
     mapDetail: 'Isola 2000 · Guide hiver, pages 10 et 11'
+  },
+  lafoux: {
+    alpes04:true,
+    slug: 'la-foux-d-allos', forecast: 'val-d-allos-1800m-la-foux/040062',
+    bulletin: 'https://www.valdallos.com/piste-val-d-allos-la-foux.html',
+    map: 'https://www.valdallos.com/medias/images/info_pages/plan-des-pistes-val-dallos-la-foux-dallos-3895.jpg',
+    mapDetail: 'La Foux d’Allos · Image'
+  },
+  praloup: {
+    alpes04:true,
+    slug: 'pra-loup', forecast: 'praloup/042261',
+    bulletin: 'https://www.praloup.ski/fr/ouverture-pistes',
+    map: 'https://www.praloup.ski/media/v/645cfcb00c/download/praloupb2c/cms/media/Plan%20des%20pistes/Plan%20des%20pistes%20Praloup-2026-2027.pdf',
+    mapDetail: 'Pra Loup · Hiver 2026–2027'
   }
 };
 const skiFeed = 'https://api.skiradar.fr/api/v1/geo-feed?niche=montagne&massif=alpes-du-sud';
@@ -31,6 +45,7 @@ const skiLevels = [
 function stationWebcams(){
  const photo=(name,key)=>({name,url:'https://www.trinum.com/ibox/ftpcam/'+key+'.jpg'});
  const video=(name,url)=>({name,url,video:true});
+ const panorama=(name,url)=>({...video(name,url),panorama:true});
  const colmiane=(name,n)=>video(name,'https://g0.ipcamlive.com/player/player.php?alias=colmiane'+n);
  return new Map([
   ['colmiane',{source:'https://colmiane.axess.shop/fr/Home',views:[
@@ -45,6 +60,17 @@ function stationWebcams(){
    photo('Front de neige','isola-2000_front-de-neige'),
    video('Vidéo · Front de neige','https://camstreamer.com/embed/m7H1OXz3Q89jxiGdcZDs4lAY9KxubSJrkDMsnUEk'),
    photo('Tête Cabane','isola-2000_tete-cabane'),photo('Sistron','isola-2000_sistron')
+  ]}],
+  ['lafoux',{source:'https://www.valdallos.com/webcams.html',views:[
+   panorama('Centre station','https://app.webcam-hd.com/valdallos/centre-station'),
+   panorama('Départ Marin Pascal','https://app.webcam-hd.com/valdallos/front-de-neige'),
+   panorama('Sommet Marin Pascal','https://app.webcam-hd.com/valdallos/sommet-marin-pascal'),
+   panorama('Départ Observatoire','https://app.webcam-hd.com/valdallos/observatoire')
+  ]}],
+  ['praloup',{source:'https://www.praloup.com/webcams/',views:[
+   panorama('Station','https://www.skaping.com/pra-loup/station'),
+   panorama('Clos du Serre','https://www.skaping.com/pra-loup/molanes'),
+   panorama('Peguieou','https://www.skaping.com/pra-loup/peguieou')
   ]}]
  ])
 }
@@ -70,10 +96,20 @@ function parseSnow(feed, slug, now) {
   if (!runs && !lifts && lower === null && upper === null) return null;
   const last = Date.parse(String(snow.derniereChute || '').slice(0,10) + 'T12:00Z');
   const source = snow.source === 'anmsm' ? 'ANMSM' : snow.source === 'meteo-france-nivo' ? 'Météo-France' :
-    snow.editeur === 'Lumiplan' ? 'Lumiplan' : '';
+    ['Lumiplan','DigiSnow','LiftRadar'].includes(snow.editeur) ? snow.editeur : '';
   return {time, runs, lifts, lower, upper, source, last, colors: consistent ? colors : []};
 }
 
+function chooseSnow(feed,resort,regional,now=Date.now()) {
+  const general=parseSnow(feed,resort.slug,now);
+  if (!resort.alpes04||!regional) return general;
+  const local=parseSnow({stations:[{id:resort.slug,neige:regional}]},resort.slug,now);
+  if (!local||!local.source) return general;
+  // Conserver l'heure et la provenance d'un bulletin unique, avec priorité aux bilans chiffrés.
+  if (!general||(!general.runs&&local.runs)||(!general.lifts&&local.lifts)||
+      (local.time>=general.time&&(local.runs||!general.runs))) return {...local,official:true};
+  return general;
+}
 function skiWeatherURL(point) {
   const params = new URLSearchParams({
     models:'meteofrance_arome_france', latitude:point.lat, longitude:point.lon,
@@ -116,6 +152,104 @@ function skiDay(data, day, wxText) {
 
 function initStationPanel({$,dateKey,hourFormatter,wxText,wxIcon}) {
   const panel = $('skiPanel'), jump = $('skiJump'), listen = $('skiListen');
+  const overview=$('skiOverview'), counts=$('previewCounts');
+  // Un fichier personnel ne transite jamais par le serveur ou le stockage du site.
+  const input=$('bulletinFile'), reader=$('bulletinReader'), photo=$('bulletinPhoto');
+  let fileURL, fileVersion=0;
+  function forgetFile() {
+    fileVersion++;
+    reader.hidden=photo.hidden=true;
+    photo.removeAttribute('src');
+    $('readBulletin').removeAttribute('href');
+    if (fileURL) URL.revokeObjectURL(fileURL);
+    fileURL=null;
+    $('bulletinMessage').textContent='';
+    $('chooseBulletin').hidden=$('bulletinHelp').hidden=false;
+    input.value='';
+  }
+  $('forgetBulletin').onclick=()=>{forgetFile();input.focus({preventScroll:true});};
+  input.onchange=async()=>{
+    const file=input.files[0];
+    if (!file) return;
+    const token=++fileVersion;
+    try {
+      const header=new Uint8Array(await file.slice(0,8).arrayBuffer());
+      if (token!==fileVersion) return;
+      const starts=(...bytes)=>bytes.every((b,i)=>header[i]===b);
+      const type=starts(37,80,68,70,45)?'application/pdf':
+        starts(255,216,255)?'image/jpeg':starts(137,80,78,71,13,10,26,10)?'image/png':null;
+      if (!type) throw Error();
+      fileURL=URL.createObjectURL(file.slice(0,file.size,type));
+      $('bulletinMessage').textContent='Mon document · '+file.name;
+      $('chooseBulletin').hidden=$('bulletinHelp').hidden=true;
+      reader.hidden=false;
+      $('readBulletin').href=fileURL;
+      if (type!=='application/pdf') {photo.src=fileURL;photo.hidden=false;}
+      $('readBulletin').focus({preventScroll:true});
+    } catch {
+      forgetFile();
+      $('bulletinMessage').textContent='Choisis un bulletin au format PDF, JPEG ou PNG.';
+    }
+  };
+  let regional;
+  window.addEventListener('message',event=>{
+    if (event.origin!==location.origin||!active||event.source!==$('planHolder').firstElementChild?.contentWindow) return;
+    const msg=event.data;
+    if (msg?.kind!=='station-report'||msg.id!==active.id||!skiResorts[active.id]?.alpes04) return;
+    regional=msg.neige;
+    $('areaLink').textContent=msg.link||'Liaison Espace Lumière · Voir la station ↗';
+    showSnow(cache.get(skiFeed)?.data,skiResorts[active.id]);
+  });
+  function loadPreview(point) {
+    regional=null;
+    const holder=$('planHolder');
+    const station=skiResorts[point?.id];
+    const department=station?.alpes04?'04':'06';
+    if ($('bulletinDep').textContent!==department) forgetFile();
+    $('bulletinDep').textContent=department;
+    $('bulletinByline').textContent=department==='04'?'Météo-France · Alpes-de-Haute-Provence':'Météo-France · Alpes-Maritimes';
+    $('fouxText').hidden=point?.id!=='lafoux';
+    if ($('fouxText').hidden) $('fouxFrame').replaceChildren();
+    $('areaLink').hidden=!station?.alpes04;
+    if (station?.alpes04) {
+      $('areaLink').href=station.bulletin;
+      $('areaLink').textContent='Liaison Espace Lumière · Voir la station ↗';
+    }
+    if (!point) {holder.replaceChildren();return;}
+    const url='pistes.html?station='+point.id;
+    $('skiMap').href=url+'&v=62';
+    const frame=document.createElement('iframe');
+    frame.title='Plan 3D et ouvertures · '+point.name;
+    frame.src=url+'&embed=1&v=62';
+    counts.textContent='Recherche du dernier relevé…';
+    holder.replaceChildren(frame);
+  }
+  function openStationBulletin() {
+    if ($('fouxText').hidden || $('fouxFrame').childElementCount) return;
+    const iframe=document.createElement('iframe');
+    iframe.title='La Foux d’Allos · Prévisions et tendances';
+    iframe.src=$('fouxSource').href;
+    iframe.loading='eager';
+    $('fouxFrame').append(iframe);
+  }
+  new IntersectionObserver(entries=>{
+    if (entries.some(e=>e.isIntersecting)) openStationBulletin();
+    else $('fouxFrame').replaceChildren();
+  },{rootMargin:'200px'}).observe($('fouxText'));
+  function previewFigures(snow) {
+    counts.replaceChildren();
+    for (const [title,pair] of [['Pistes ouvertes',snow?.runs],['Remontées',snow?.lifts]]) {
+      if (!pair) continue;
+      const span=document.createElement('span'), n=document.createElement('b');
+      n.textContent=pair.join('/');
+      span.append(n,' '+title.toLowerCase());counts.append(span);
+    }
+    const label=document.createElement('small');
+    const older=!!snow&&dateKey.format(snow.time)!==dateKey.format(Date.now());
+    label.classList.toggle('older',older);
+    label.textContent=counts.childElementCount?(older?'Bilan précédent · ':'Relevé du ')+dayFmt.format(snow.time)+' à '+hourFormatter.format(snow.time):'Bilan de la station indisponible';
+    counts.prepend(label);
+  }
   const dayFmt = new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',day:'numeric', month:'short'});
   const synthesis = window.speechSynthesis;
   const cache = new Map(), pending = new Map();
@@ -150,10 +284,16 @@ function initStationPanel({$,dateKey,hourFormatter,wxText,wxIcon}) {
   };
 
   function showSnow(feed, resort, failed = false) {
-    const now = Date.now(), snow = parseSnow(feed, resort.slug, now);
+    const now = Date.now(), snow = chooseSnow(feed,resort,regional,now);
+    previewFigures(snow);
     const status = $('snowStatus');
     $('snowFigures').hidden = !snow;
-    $('snowSource').textContent = snow?.source ? snow.source+' · ' : '';
+    $('snowSource').textContent = !snow?.official&&snow?.source ? snow.source+' · ' : '';
+    const radar=snow?.source==='LiftRadar';
+    $('skiCredit').textContent=snow?.official?snow.source:'skiradar.fr';
+    $('skiCredit').href=snow?.official?(radar?'https://liftradar.eu/fr/resort/fr/pra-loup':resort.bulletin):'https://skiradar.fr/stations/'+resort.slug;
+    $('liftCredits').hidden=active?.id!=='praloup';
+    if (snow?.official) failed=false;
     status.classList.toggle('older', Boolean(failed || snow && dateKey.format(snow.time) !== dateKey.format(now)));
     if (!snow) {
       status.textContent = failed ? 'Bulletin indisponible. Consultez la station.' : 'Aucun relevé récent communiqué.';
@@ -241,14 +381,16 @@ function initStationPanel({$,dateKey,hourFormatter,wxText,wxIcon}) {
     displayedDay = day;
     clearTimeout(refreshTimer);
     stopReading();
-    panel.hidden = jump.hidden = $('skiExplanation').hidden = !resort;
+    overview.hidden = panel.hidden = jump.hidden = $('skiExplanation').hidden = !resort;
     $('localForecast').classList.toggle('with-ski', Boolean(resort));
+    if (!sameResort) loadPreview(active);
     if (!resort) return;
     $('skiTitle').textContent = 'Neige · '+point.name;
     $('mapDetail').textContent = resort.mapDetail;
-    $('skiMap').href = 'pistes.html?station='+point.id;
     $('skiPaper').href = resort.map;
     $('snowOfficial').href = resort.bulletin;
+    $('liftCredits').hidden=point.id!=='praloup';
+    $('skiCredit').textContent='skiradar.fr';
     $('skiCredit').href = 'https://skiradar.fr/stations/'+resort.slug;
     $('mfOfficial').href = 'https://meteofrance.com/meteo-montagne/'+resort.forecast;
     $('skiReload').setAttribute('aria-busy','true');
@@ -293,11 +435,17 @@ function initStationPanel({$,dateKey,hourFormatter,wxText,wxIcon}) {
       refreshTimer = setTimeout(()=>sync(active,true),Math.max(1000,Math.min(15*60000-(Date.now()-checkedAt),midnight+1000)));
     }
   }
-  $('skiReload').onclick = () => sync(active,true);
-  jump.onclick = () => {
-    panel.focus({preventScroll:true});
-    panel.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  $('skiReload').onclick = () => {
+    $('planHolder').querySelector('iframe')?.contentWindow?.postMessage('refresh-openings',location.origin);
+    sync(active,true);
   };
+  for (const [btn,destination] of [[jump,overview],[$('toSnow'),panel],[$('toBulletin'),$('bulletinPanel')]]) {
+    btn.onclick=()=>{
+      if (btn.id==='toBulletin') openStationBulletin();
+      destination.focus({preventScroll:true});
+      destination.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    };
+  }
   document.addEventListener('visibilitychange',()=>{
     if (document.hidden) { clearTimeout(refreshTimer);stopReading(); }
     else if (active && (displayedDay !== dateKey.format(Date.now()) || Date.now()-checkedAt >= 15*60000)) sync(active,true);

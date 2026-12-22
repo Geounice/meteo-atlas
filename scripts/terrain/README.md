@@ -1,6 +1,6 @@
 # Régénérer les plans 3D de Météo Atlas
 
-Les quatre scripts Python et `cameras.json` produisent neuf fichiers dans
+Les quatre scripts Python et `cameras.json` produisent quinze fichiers dans
 [`assets/ski/`](../../assets/ski/). Chaque station possède une grille d’altitudes
 (`.bin`), un fond ombré (`.webp`) et des tracés avec leurs repères (`.json`).
 Le navigateur charge ces fichiers statiques. Il n’interroge ni Overpass ni les
@@ -43,8 +43,8 @@ python "$scripts/collect_dem.py"
 
 Le script télécharge les trois GeoTIFF publics `N44_00_E006`, `N44_00_E007`
 et `N43_00_E007` depuis le compartiment AWS `copernicus-dem-30m`. Il vérifie
-leur empreinte et leur géométrie, puis crée `auron.npz`, `isola2000.npz` et
-`colmiane.npz`. Il réutilise les tuiles valides présentes dans le dossier.
+leur empreinte et leur géométrie, puis crée `auron.npz`, `isola2000.npz`,
+`colmiane.npz`, `lafoux.npz` et `praloup.npz`. Il réutilise les tuiles valides présentes dans le dossier.
 
 **Uniquement en cas d’échec réseau**, télécharger les tuiles manuellement et
 relancer le même contrôle.
@@ -63,7 +63,7 @@ la source avant de modifier les valeurs de `TILES` dans le script.
 
 ### Occupation du sol ESA WorldCover
 
-La tuile `N42E006` couvre les trois stations. Le nom local `cover.tif` est
+La tuile `N42E006` couvre les cinq stations. Le nom local `cover.tif` est
 celui qu’attend `build.py`.
 
 ```bash
@@ -83,6 +83,10 @@ python extract_ski.py --download
 curl -fL --retry 3 -o alpes_maritimes.osm.pbf \
   'https://download.openstreetmap.fr/extracts/europe/france/provence_alpes_cote_d_azur/alpes_maritimes-latest.osm.pbf'
 python extract_landmark.py
+python extract_ski.py --download --04
+curl -fL --retry 3 -o alpes_de_haute_provence.osm.pbf \
+  'https://download.openstreetmap.fr/extracts/europe/france/provence_alpes_cote_d_azur/alpes_de_haute_provence-latest.osm.pbf'
+python extract_landmark.py --04
 ```
 
 1. `extract_ski.py` interroge [Overpass](https://overpass-api.de/) et conserve
@@ -98,7 +102,10 @@ archiver les deux fichiers bruts avec les scripts et `cameras.json`. Avec ces
 fichiers dans le dossier de travail, utiliser `python extract_ski.py` sans
 `--download`, puis `python extract_landmark.py`. L’édition initiale utilise
 les tracés du 22 décembre 2026 à 22 h 59 UTC et l’extrait départemental du
-13 décembre 2026 à 03 h 11 UTC.
+13 décembre 2026 à 03 h 11 UTC. Pour La Foux et Pra Loup, passer `--04`
+aux deux scripts. Les tracés de `routes04.osm.json` datent du 22 décembre
+2026 à 23 h 41 UTC et l’extrait départemental du 21 décembre à 03 h 50 UTC.
+Les deux cartes se recouvrent dans le secteur de la liaison.
 
 ## Générer et vérifier les cartes
 
@@ -115,6 +122,8 @@ python "$scripts/build.py"
 | `auron` | 19,2 km | 48 m | 63 | 20 |
 | `isola2000` | 17,2 km | 43 m | 60 | 19 |
 | `colmiane` | 8,8 km | 22 m | 19 | 6 |
+| `lafoux` | 20,8 km | 52 m | 111 | 17 |
+| `praloup` | 22 km | 55 m | 195 | 25 |
 
 ¹ Valeurs de contrôle de l’édition initiale. Un tracé peut comporter plusieurs
 tronçons. Ces nombres ne donnent aucune indication sur les ouvertures du jour.
@@ -171,6 +180,7 @@ PY
   Les repères des webcams s’appuient également sur les descriptions des vues
   d’[Auron](https://www.stationsnicecotedazur.com/fr/webcam/auron/),
   d’[Isola 2000](https://www.stationsnicecotedazur.com/fr/webcam/isola-2000/)
+  de [La Foux](https://www.valdallos.com/webcams.html), de [Pra Loup](https://www.praloup.com/webcams/)
   et de [La Colmiane](https://passionmontagne.fr/webcams-la-colmiane/).
 - **Occupation du sol** — Zanaga et al. (2022), [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221).
   La [couche d’origine](https://esa-worldcover.org/en/data-access) a été

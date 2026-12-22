@@ -28,14 +28,14 @@ async function validateFrontend(files) {
   const html=files['index.html'],urls=new Set();
   assert(html.includes('id="webcamJump"')&&html.includes('id="webcamSelect"')&&
     html.indexOf('id="webcamPanel"')>html.indexOf('id="localDaily"')&&html.includes('id="localDaily"'),'Local webcam panel misplaced');
-  for(const [id,photos,videos] of [['colmiane',0,4],['auron',4,0],['isola2000',5,1]]){
+  for(const [id,photos,videos] of [['colmiane',0,4],['auron',4,0],['isola2000',5,1],['lafoux',0,4],['praloup',0,3]]){
     const station=webcams.get(id);
     assert(station&&f.includes("id:'"+id+"'")&&station.source.startsWith('https://'),'Unknown webcam station '+id);
     assert(station.views.filter(v=>v.video).length===videos&&station.views.length===photos+videos,'Camera coverage changed for '+id);
     for(const view of station.views){
       const url=new URL(view.url);
       assert(url.protocol==='https:'&&!urls.has(url.href)&&view.name,'Invalid or repeated webcam in '+id);
-      assert(view.video?['g0.ipcamlive.com','camstreamer.com'].includes(url.host):url.host==='www.trinum.com'&&url.pathname.endsWith('.jpg'),'Unexpected webcam source '+id);
+      assert(view.video?['g0.ipcamlive.com','camstreamer.com','app.webcam-hd.com','www.skaping.com'].includes(url.host):url.host==='www.trinum.com'&&url.pathname.endsWith('.jpg'),'Unexpected webcam source '+id);
       urls.add(url.href);
     }
   }
@@ -44,6 +44,8 @@ async function validateFrontend(files) {
   for(const [id,resort] of Object.entries(ski.skiResorts)){
     assert(webcams.has(id)&&/^https:\/\//.test(resort.map)&&/^https:\/\//.test(resort.bulletin)&&/\/\d{6}$/.test(resort.forecast),'Bad mountain source '+id);
   }
+  assert(html.includes('id="bulletinFile"')&&html.includes('id="bulletinPanel"')&&
+    html.indexOf('id="skiOverview"')>html.indexOf('id="localNow"')&&html.indexOf('id="skiOverview"')<html.indexOf('id="localHourlyPanel"'),'Station preview or bulletin missing');
   const clock=Date.parse('2026-12-22T21:00Z');
   const sample={releveLe:'2026-12-22T09:00Z',pistesOuvertes:0,pistesTotal:18,basCm:0,hautCm:null,
     pistesParNiveau:{vertes:{ouvertes:0,total:5},bleues:{ouvertes:0,total:5},rouges:{ouvertes:0,total:6},noires:{ouvertes:0,total:2}}};
@@ -187,3 +189,31 @@ async function validateTerrain() {
   console.log('Terrain checks passed: station links, relief, textures, ski trails, lifts, camera positions, snowline and projection.');
 }
 await validateTerrain();
+
+async function validateOpenings(){
+  const {decodeReport}=await import('data:text/javascript;base64,'+readFileSync(resolve(root,'assets/openings.js')).toString('base64'));
+  const check=(ok,message)=>{if (!ok) throw Error(message)};
+  const now=Date.parse('2026-12-23T09:00:00Z'), until=now+5*3600000;
+  const ids=new Set(['10','20','30']);
+  const plan={station:'auron',forecastDate:'2026-12-23',byId:{
+    10:{state:'scheduled',until},20:{state:'planned_closed',until},30:{state:'opened',until},40:{state:'scheduled',until}
+  }};
+  const decode=(r,id=r.station,t=now)=>decodeReport(r,id,ids,t);
+  let result=decode(plan);
+  check(result.values.size===2&&result.values.get('10').dotted&&result.values.get('20').state==='planned_closed','Wrong forecast statuses');
+  check(!decode(plan,'colmiane').values.size&&!decode(plan,'auron',until).values.size,'Wrong station or expired');
+  check(!decode({...plan,forecastDate:'2026-12-22'}).values.size,'Old forecast');
+  const partial={...plan,station:'colmiane',byId:{10:{state:'scheduled',section:'haut',until}}};
+  check(decode(partial).values.get('10').state==='partial','Upper part not distinguished');
+  const live={station:'isola2000',bulletinAt:new Date(now).toISOString(),byId:{10:{state:'closed',until},20:{state:'on_hold',until:now}}};
+  check(decode(live).values.size===1&&decode(live).values.get('10').state==='closed','Invalid detailed report');
+  check(!decode(live,live.station,now+900000).values.size&&!decode(live,live.station,now-1).values.size,'Old or future Isola data');
+  const combo={...live,forecast:{...plan,station:'isola2000'}};
+  check(decode(combo).values.size===1&&decode(combo).values.get('10').state==='closed'&&decode(combo,live.station,now+900000).values.get('10').dotted,'Observation and plan mixed');
+  const latest={...live,station:'praloup',source:'LiftRadar'};
+  check(decode(latest,'praloup',now+3600000).values.size&&!decode(latest,'praloup',now+7200000).values.size,'LiftRadar expiry');
+  check(!decode(latest).link&&decode({...latest,station:'lafoux',link:{state:'opened',until}}).link.state==='opened','Incorrect liaison');
+  check(!decode({...live,station:'lafoux',source:'LiftRadar'},'lafoux',now+900000).values.size,'Incorrect freshness threshold');
+  console.log('Ski opening checks passed: dates, forecasts, closures, partial runs, link and expiry.');
+}
+await validateOpenings();

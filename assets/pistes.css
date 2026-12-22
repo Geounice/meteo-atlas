@@ -146,3 +146,50 @@ input[type=range] {width:100%;min-width:60px;accent-color:var(--blue)}
 .media span {text-align:center}
 .media .problem {position:relative;z-index:1}
 #body .media a {color:white}
+#switch{display:flex;align-items:center;background:#d8e5f1;border-radius:15px;gap:2px;margin:9px 0 0;padding:3px}
+#switch button{flex:1;font-size:14px;font-weight:600;min-height:34px;border-radius:12px}
+#switch button[aria-pressed=true]{color:#102f54;background:white;box-shadow:0 1px 5px #16375626}
+#switch #finder{flex:0 0 41px}
+#finder svg{width:18px;height:18px}
+#states{padding:6px 0 0;flex-wrap:wrap;row-gap:2px}
+#states button{gap:4px;min-height:32px;padding:0 6px;border-radius:12px}
+#states button[aria-pressed=true]{background:#d6e8fe;box-shadow:inset 0 0 0 1.5px #236abe;color:#04366e}
+#stamp{white-space:nowrap}
+#states:empty{padding:0}
+#states b,.status-dot{background:var(--state);font-size:13px;color:white;width:16px;height:16px;border-radius:50%;display:inline-grid;place-items:center;line-height:1;font-weight:740}
+#sourceStatus{display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;font-weight:600;min-height:34px}
+#connection{display:block;text-align:center;padding:6px 0;font-size:12px;font-weight:650}
+.embed #connection{display:none}
+#report{min-height:32px;border-top:1px solid var(--rule)}
+#grades{padding-bottom:10px}
+.line-status{font-weight:630;display:flex;align-items:center;gap:5px;font-size:13px}
+.track .line-status{font-size:11px;font-weight:550;margin-top:3px;max-width:180px}
+#sheetTitle{font-size:18px}
+#stateFilter{font-size:14px;margin-bottom:6px;width:100%}
+#finder{display:none}
+.embed{--l:7px;--r:7px;--b:6px;--t:7px}
+.embed #map{touch-action:pan-y}
+.embed header,.embed #report,.embed nav,.embed #gps,.embed #orient{display:none}
+.embed #tools{display:flex;flex-direction:row;align-items:start;gap:5px;left:var(--l);right:var(--r);top:var(--t);transform:none;max-width:none;justify-content:space-between;pointer-events:none}
+.embed #tools .group{display:flex;pointer-events:auto;border-radius:15px}
+.embed .group button{width:39px;height:38px;border:none;font-size:14px}
+.embed .group button+button{border-left:1px solid var(--rule)}
+.embed .group:nth-child(2){margin-left:auto}
+.embed #lower{left:var(--l);right:var(--r);bottom:var(--b);margin:auto;max-width:440px}
+.embed .credit{margin:0 auto 3px;font-size:9px}
+.embed #finder{display:flex}
+.embed .dock{border-radius:17px;padding:0 6px 3px}
+.embed #switch{margin-top:5px}
+.embed #switch button{font-size:13px;min-height:31px}
+.embed #states{padding:3px 0 0;font-size:clamp(10px,3.2vw,12px)}
+.embed #states button{padding:0 3px;gap:3px;min-height:31px}
+@media(max-width:310px){.embed #states{font-size:9.5px;column-gap:0}}
+.embed #sourceStatus{font-size:11.5px;min-height:30px}
+.embed #body{max-height:48dvh}
+.embed #grades{font-size:10px;flex-wrap:wrap;row-gap:6px}
+.embed .stats{margin-block:6px}
+.embed .stats strong{font-size:14px}
+.embed #body .primary{font-size:13px}
+.embed .heading{padding-top:0}
+.embed #notice{top:52px}
+.embed .media{aspect-ratio:2}

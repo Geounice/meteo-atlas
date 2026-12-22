@@ -4,7 +4,7 @@ const levels = {
   intermediate:['Rouge','#ed233d'], advanced:['Noire','#171924']
 };
 const types = {
-  magic_carpet:'Tapis',chair_lift:'Télésiège',gondola:'Télécabine',cable_car:'Téléphérique',
+  mixed_lift:'Télémix',magic_carpet:'Tapis',chair_lift:'Télésiège',gondola:'Télécabine',cable_car:'Téléphérique',
   drag_lift:'Téléski',rope_tow:'Fil neige',platter:'Téléski'
 };
 export const clamp = (x,lo,hi) => Math.min(hi,Math.max(lo,x));
@@ -26,7 +26,7 @@ export function domain(data,buffer) {
   }
   const places=data.places.map(([lon,lat,name,kind,ele])=>({pos:locate([lon,lat]),name,kind,ele}));
   const cameras=data.cameras.map(locate);
-  const routes=data.features.map(({geometry,properties:p})=>{
+  const routes=data.features.map(({id,geometry,properties:p})=>{
     const lift=p.kind==='lift', points=[];
     let length=0,low=Infinity,high=-Infinity;
     function add(x,y) {
@@ -42,7 +42,7 @@ export function domain(data,buffer) {
       for (let k=1;k<=count;k++) add(a+(x-a)*k/count,b+(y-b)*k/count);
     }
     const [label,color]=lift ? [types[p.type]||'Remontée','#303852'] : levels[p.difficulty]||['Niveau inconnu','#697c91'];
-    return {points,low,high,length,color,label,lift,kind:lift?'lift':p.difficulty,
+    return {id:String(id),points,low,high,length,color,label,lift,kind:lift?'lift':p.difficulty,
       name:p.name||(lift?'Remontée sans nom':'Piste sans nom'),named:!!p.name};
   });
   const grouped=new Map();

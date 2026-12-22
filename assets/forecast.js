@@ -446,10 +446,14 @@ const localFavorites=[
 {id:'06088',name:'Nice',lat:43.70094,lon:7.26839},
 {id:'colmiane',name:'La Colmiane',lat:44.07099,lon:7.22286,elevation:1500,reference:'Station',levels:[1500,1600,1800,1900]},
 {id:'auron',name:'Auron',lat:44.2258982,lon:6.9303741,elevation:1600,reference:'Village',levels:[1600,1800,2000,2200,2450]},
-{id:'isola2000',name:'Isola 2000',lat:44.18950,lon:7.14900,elevation:1912,reference:'Poste Météo-France',levels:[1800,1912,2000,2200,2400,2600]}
+{id:'isola2000',name:'Isola 2000',lat:44.18950,lon:7.14900,elevation:1912,reference:'Poste Météo-France',levels:[1800,1912,2000,2200,2400,2600]},
+{id:'lafoux',name:'La Foux d’Allos',lat:44.290137,lon:6.569085,elevation:1800,reference:'Station',levels:[1800,2000,2200,2400,2600]},
+{id:'praloup',name:'Pra Loup',lat:44.370151,lon:6.602503,elevation:1600,reference:'Station',levels:[1500,1600,1800,2000,2200,2500]}
 ];
 let localPlaces=new Map(localFavorites.map(p=>[p.id,p])),localPlaceId='06126',localListReady=false,localListLoading=false,localRequest=null,localData=null,localHourlyMode='weather',localForecastCache=new Map();
 try{localPlaceId=localStorage.getItem('meteoAtlas.localPlace')||'06126'}catch(e){}
+const linkedStation=new URLSearchParams(location.search).get('station');
+if (localPlaces.get(linkedStation)?.levels) localPlaceId=linkedStation;
 const localAltitudeChoices=new Map();
 function localPointAtAltitude(p,choice){
  const value=String(choice??p.elevation??'auto');
@@ -527,7 +531,7 @@ function showLocalHourly(){
 }
 function showLocalWeather(data,p){
  // Keep the requested station panel in view when opened during a slow forecast request as the rows appear.
- const focusedPanel=$('skiPanel').contains(document.activeElement)?$('skiPanel'):$('webcamPanel');
+ const focusedPanel=document.activeElement?.closest('#bulletinPanel,#skiPanel,#skiOverview,#webcamPanel')||$('webcamPanel');
  const keepPanel=!localData&&!focusedPanel.hidden&&focusedPanel.contains(document.activeElement)
   &&focusedPanel.getBoundingClientRect().top<innerHeight&&focusedPanel.getBoundingClientRect().bottom>0;
  localData=data;let cur=data.current||{},d=data.daily,el=$('localDaily');el.replaceChildren();$('localPlaceName').textContent=p.name;$('localNow').innerHTML='<span class="current-temp">'+localRound(cur.temperature_2m)+'</span><span class="conditions">'+wxIcon(cur.weather_code,cur.is_day!==0)+wxText(cur.weather_code)+'</span>';
@@ -546,7 +550,7 @@ function showLocalWeather(data,p){
  el.append(row)
  }
  $('localWxStatus').textContent='';$('localWxStatus').hidden=true;showLocalHourly();
- if(keepPanel)focusedPanel.scrollIntoView({block:focusedPanel.id==='skiPanel'?'start':'center',behavior:'instant'})
+ if(keepPanel)focusedPanel.scrollIntoView({block:focusedPanel.id==='webcamPanel'?'center':'start',behavior:'instant'})
 }
 
 // ── 10 · Prévisions locales d’ensemble ──
@@ -824,7 +828,7 @@ function initWebcams(){
   frame.onload=()=>{if(frame.parentNode===media)message.textContent=''};
   frame.src=view.url;
   media.append(frame);
-  stamp.textContent='Vidéo de la station';
+  stamp.textContent=view.panorama?'Panorama de la station':'Vidéo de la station';
   info.textContent='Selon les horaires de diffusion'
  }
  function choose(index){
@@ -873,7 +877,14 @@ const syncSki=typeof initStationPanel==='function'?initStationPanel({$,dateKey,h
 
 // ── 12 · Initialisation et événements ──
 function syncLocalWeather(force=false){$('localForecast').hidden=!localOnly&&zone!=='nice';if($('localForecast').hidden){syncWebcams(null);syncSki(null);if(localRequest)localRequest.abort();return}loadLocalPlaces();loadLocalWeather(force)}
-localMenu();$('localElevationSelect').onchange=()=>{localAltitudeChoices.set(localPlaceId,$('localElevationSelect').value);loadLocalWeather()};$('localPlace').onchange=()=>{localPlaceId=$('localPlace').value;try{localStorage.setItem('meteoAtlas.localPlace',localPlaceId)}catch(e){}loadLocalWeather()};
+localMenu();$('localElevationSelect').onchange=()=>{localAltitudeChoices.set(localPlaceId,$('localElevationSelect').value);loadLocalWeather()};$('localPlace').onchange=()=>{localPlaceId=$('localPlace').value;
+ const address=new URL(location.href);
+ if (address.searchParams.has('station')) {
+  if (localPlaces.get(localPlaceId)?.levels) address.searchParams.set('station',localPlaceId);
+  else address.searchParams.delete('station');
+  history.replaceState(null,'',address);
+ }
+ try{localStorage.setItem('meteoAtlas.localPlace',localPlaceId)}catch(e){}loadLocalWeather()};
 document.querySelectorAll('[data-local-hour]').forEach(b=>b.onclick=()=>{localHourlyMode=b.dataset.localHour;document.querySelectorAll('[data-local-hour]').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-pressed',String(x===b))});showLocalHourly()});
 function step(n){if(!dataset)return;let el=$('hour'),i=Number(el.value);el.value=Math.max(0,Math.min(Number(el.max),i+n));rememberValidity();render()}
 document.querySelectorAll('[data-zone]').forEach(b=>b.onclick=()=>{zone=b.dataset.zone;localView=null;model=model==='ifs'?'ifs':zone==='nice'?'hd':'gfs';if(zone==='nice'&&model==='ifs')field='rain';document.querySelectorAll('[data-zone]').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-pressed',String(x===b))});choices();center();load();syncLocalWeather()});$('model').onchange=()=>{model=$('model').value;if(model==='ifs'&&zone==='nice')field='rain';choices();load()};$('field').onchange=()=>{field=$('field').value;load()};$('refresh').onclick=()=>{if(!localOnly){selectedValidity=null;load(true)}syncLocalWeather(true)};$('infoOpen').onclick=()=>{$('infoDialog').showModal()};$('infoClose').onclick=()=>{$('infoDialog').close()};let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(!localOnly){legend();center();if(dataset)render()}},160)});$('hour').oninput=()=>{stop();rememberValidity();render()};$('prev').onclick=()=>{stop();step(-1)};$('next').onclick=()=>{stop();step(1)};$('play').onclick=()=>{if(timer){stop();return}$('play').setAttribute('aria-pressed','true');$('play').setAttribute('aria-label','Mettre en pause');timer=setInterval(()=>{if(dataset?.lazy&&dataset.pending!==undefined)return;let el=$('hour');if(Number(el.value)>=Number(el.max)){el.value=0;rememberValidity();render()}else step(1)},700)};

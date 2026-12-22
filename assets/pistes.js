@@ -1,14 +1,82 @@
-import {domain,clamp,projector} from './domain.js?v=61';
-import {createSurface} from './surface.js?v=61';
-import {paint} from './trails.js?v=61';
-import {showAltitude} from './altitudes.js?v=61';
+import {domain,clamp,projector} from './domain.js?v=62';
+import {createSurface} from './surface.js?v=62';
+import {paint} from './trails.js?v=62';
+import {showAltitude} from './altitudes.js?v=62';
 
+import {styles,watchOpenings} from './openings.js?v=62';
+
+const embed=window.self!==window.top&&new URLSearchParams(location.search).get('embed')==='1';
+document.documentElement.classList.toggle('embed',embed);
 const $=id=>document.getElementById(id);
 const map=$('map'), relief=$('relief'), ctx=map.getContext('2d');
 const rad=Math.PI/180, pointers=new Map(), cams=stationWebcams();
 const view={width:0,height:0,cx:0,cy:0,cz:0,angle:0,tilt:0,eye:1e6,scale:1,drag:false};
 let id,area,surface,base=1,frame=0,hit,selected,activeCam,locationFix,lines=[],filter='',query='';
 let panel='',cleanup,dragEnd,noticeEnd,refreshTimer,loadId=0,request,positionId=0;
+let report={values:new Map(),caption:'Lecture du bulletin…'},stopReport;
+let statusMode=true,statusFilter='',refreshList;
+const stateOf=r=>report.values.get(r.id)||{...styles.unknown,state:'unknown'};
+function badge(style) {
+  const b=node('b',style.mark,'status-dot');
+  b.style.setProperty('--state',style.color);
+  b.setAttribute('aria-hidden','true');
+  return b;
+}
+function stateLine(r) {
+  const value=stateOf(r);
+  const el=node('span',value.label,'line-status');
+  el.prepend(badge(value));
+  return el;
+}
+let stationFeed;
+function showReport(next) {
+  report=next;
+  const keys=new Set([...report.values.values()].map(v=>v.state));
+  const legend=$('states');
+  if (report.values.size<area.routes.length&&keys.size) keys.add('unknown');
+  if (!keys.has(statusFilter)) statusFilter='';
+  legend.replaceChildren();
+  if (keys.size) {
+    for (const [k,v] of Object.entries(styles)) {
+      if (!keys.has(k)) continue;
+      const label=node('button',k==='scheduled'?'Prévu ouvert':k==='planned_closed'?'Prévu fermé':k==='partial'?'Partiel':k==='unknown'?'Inconnu':v.label);
+      label.dataset.state=k;
+      label.setAttribute('aria-label','Filtrer · '+v.label);
+      label.onclick=()=>{
+        query=filter='';
+        statusFilter=statusFilter===k?'':k;
+        redraw();
+      };
+      label.prepend(badge(v));legend.append(label);
+    }
+  }
+  $('sourceStatus').textContent=report.caption+' · Station ↗';
+  $('sourceStatus').href=id==='isola2000'&&report.forecast?'https://isola2000.com/bulletin-pistes/':skiResorts[id].bulletin;
+  const link=report.link?'Liaison · '+report.link.label+' · '+report.caption+' ↗':'';
+  $('connection').hidden=!link;
+  $('connection').textContent=link;
+  $('connection').href=skiResorts[id].bulletin;
+  if (embed&&skiResorts[id].alpes04) parent.postMessage({kind:'station-report',id,neige:report.neige,link},location.origin);
+  if (!embed) drawTotals();
+  if (selected) {
+    const line=stateLine(selected);
+    line.append(' · '+report.caption);
+    $('body').querySelector('.line-status')?.replaceWith(line);
+  }
+  refreshList?.();redraw();
+}
+function setMode(status) {
+  statusMode=status;
+  $('statusMode').setAttribute('aria-pressed',String(status));
+  $('gradeMode').setAttribute('aria-pressed',String(!status));
+  $('states').hidden=$('sourceStatus').hidden=!status;
+  $('grades').hidden=status;
+  if (!status) statusFilter='';
+  redraw();
+}
+$('statusMode').onclick=()=>setMode(true);
+$('gradeMode').onclick=()=>setMode(false);
+$('finder').onclick=()=>$('routes').click();
 const date=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 const number=n=>Math.round(n).toLocaleString('fr-FR');
 function node(tag,text,className) {
@@ -33,12 +101,16 @@ function lens() {
 }
 function draw() {
   frame=0;
-  if (!area||!surface) return;
+  if (!area||!surface||!view.width||!view.height) return;
+  for (const button of $('states').children) {
+    const pressed=String(button.dataset.state===statusFilter);
+    if (button.getAttribute('aria-pressed')!==pressed) button.setAttribute('aria-pressed',pressed);
+  }
   $('clearFilter').hidden=!!panel||!(query||filter);
   lens();
   surface.draw(view);
   const blocked=[...document.querySelectorAll('header > *,.group,.dock,.credit,#clearFilter')].map(e=>e.getBoundingClientRect());
-  hit=paint(ctx,area,view,{selected,accepted,activeCam,scaleRatio:view.scale/base,blocked,location:locationFix,lines});
+  hit=paint(ctx,area,view,{selected,accepted,statusMode,stateOf,embed,activeCam,scaleRatio:view.scale/base,blocked,location:locationFix,lines});
   $('compass').firstElementChild.style.transform='rotate('+(-view.angle)+'rad)';
   $('mode').textContent=view.tilt?'2D':'3D';
   if (panel==='orient') {
@@ -90,15 +162,15 @@ function zoom(k,x=view.width/2,y=view.height/2) {
 }
 function freeRect() {
   const {width:w,height:h}=view, lower=$('lower').getBoundingClientRect();
-  const side=w>=800||w>h;
+  const side=!embed&&(w>=800||w>h);
   const left=side&&(panel||h<500)?Math.min(lower.right+12,w*.48):16;
   const right=w-(side?76:16);
   const top=$(side?'station':'tools').getBoundingClientRect().bottom+12;
-  const bottom=side?h-26:lower.top-12;
+  const bottom=side?h-26:lower.top-(embed?4:12);
   return {x:(left+right)/2,y:(top+bottom)/2,w:Math.max(right-left,110),h:Math.max(bottom-top,100)};
 }
 function fit(route) {
-  if (!area) return;
+  if (!area||!view.width||!view.height) return;
   const points=route?route.points:area.routes.flatMap(r=>r.points);
   const box=freeRect();
   const range=values=>[Math.min(...values),Math.max(...values)];
@@ -123,12 +195,13 @@ function fit(route) {
 function reset() {
   if (!area) return;
   close();
-  filter=query='';
+  statusFilter=filter=query='';
   view.angle=area.t.bearing*rad;view.tilt=(view.height>view.width?55:46)*rad;
   fit();
 }
 function resize() {
   const {width,height}=map.getBoundingClientRect();
+  if (!width||!height) return;
   if (width===view.width&&height===view.height) return;
   const ratio=Math.min(window.devicePixelRatio||1,2);
   for (const canvas of [map,relief]) {
@@ -143,10 +216,10 @@ resize();
 
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function accepted(r) {
-  return (!filter||r.kind===filter)&&norm(r.name+' '+r.label).includes(norm(query));
+  return (!statusFilter||stateOf(r).state===statusFilter)&&(!filter||r.kind===filter)&&norm(r.name+' '+r.label).includes(norm(query));
 }
 function close() {
-  cleanup?.();cleanup=null;panel='';selected=null;activeCam=null;lines=[];
+  cleanup?.();cleanup=refreshList=null;panel='';selected=null;activeCam=null;lines=[];
   $('sheet').hidden=true;$('summary').hidden=false;
   $('body').replaceChildren();$('notice').hidden=true;
   for (const btn of document.querySelectorAll('nav button,#orient')) btn.setAttribute('aria-pressed','false');
@@ -161,17 +234,18 @@ function open(key,title) {
   return $('body');
 }
 $('close').onclick=close;
-$('clearFilter').onclick=()=>{filter=query='';$('clearFilter').hidden=true;redraw();};
+$('clearFilter').onclick=()=>{statusFilter=filter=query='';$('clearFilter').hidden=true;redraw();};
 function toggle(key,callback) {
   $(key).onclick=()=>{if (panel===key) close();else if (area) callback();};
 }
 function detail(r) {
   const box=open('detail',r.name);
-  selected=r;filter=query='';
+  selected=r;statusFilter=filter=query='';
   const line=node('p',r.lift?r.label:'Piste · '+r.label);
   line.prepend(node('i','',r.kind));
   if (r.section) line.append(' · '+r.section);
-  box.append(line);
+  const status=stateLine(r);status.append(' · '+report.caption);
+  box.append(line,status);
   const stats=node('div','','stats');
   for (const [key,value] of [['Longueur',number(r.length)+' m'],['Dénivelé',number(r.high-r.low)+' m'],['Altitude',number(r.low)+'–'+number(r.high)+' m']]) {
     const col=node('span',key);col.append(node('strong',value));stats.append(col);
@@ -187,20 +261,33 @@ toggle('routes',()=>{
   select.setAttribute('aria-label','Filtrer les tracés');
   for (const [key,label] of [['','Toutes'],['novice','Vertes'],['easy','Bleues'],['intermediate','Rouges'],['advanced','Noires'],['lift','Remontées']]) select.add(new Option(label,key));
   controls.append(input,select);
-  box.append(controls,list);
+  const byStatus=node('select');
+  byStatus.id='stateFilter';byStatus.setAttribute('aria-label','État de la piste ou de la remontée');
+  byStatus.add(new Option('Tous les états',''));
+  box.append(controls,byStatus,list);
+  refreshList=()=>{
+    const scroll=box.scrollTop;
+    byStatus.options.length=1;
+    const available=new Set(area.routes.map(r=>stateOf(r).state));
+    for (const [key,v] of Object.entries(styles)) if (available.has(key)) byStatus.add(new Option(v.label,key));
+    byStatus.value=available.has(statusFilter)?statusFilter:'';
+    update();box.scrollTop=scroll;
+  };
   function update() {
-    filter=select.value;query=input.value.trim();
+    filter=select.value;query=input.value.trim();statusFilter=byStatus.value;
     list.replaceChildren();box.scrollTop=0;
     for (const r of area.routes.filter(accepted)) {
       const row=node('button','','track'),name=node('span',r.name);
       if (r.section) name.append(node('b',r.section));
+      name.append(stateLine(r));
       row.append(node('i','',r.kind),name,node('small',r.label+' · '+number(r.length)+' m'));
       row.onclick=()=>detail(r);list.append(row);
     }
     if (!list.childElementCount) list.append(node('p','Aucun tracé correspondant.'));
     redraw();
   }
-  input.value=query;select.value=filter;input.oninput=select.onchange=update;update();
+  input.value=query;select.value=filter;input.oninput=select.onchange=update;
+  byStatus.onchange=()=>{setMode(true);update();};refreshList();
 });
 toggle('help',()=>{
   const box=open('help','Le plan des pistes');
@@ -208,6 +295,7 @@ toggle('help',()=>{
   $('official').href=skiResorts[id].map;$('opening').href=skiResorts[id].bulletin;
   $('geojson').href='assets/ski/'+id+'.json';
   $('radar').href='https://skiradar.fr/stations/'+skiResorts[id].slug;
+  $('lightCredits').hidden=id!=='praloup';
 });
 toggle('orient',()=>{
   const box=open('orient','Angle de vue');
@@ -338,6 +426,7 @@ map.onpointerdown=e=>{
 };
 map.onpointermove=e=>{
   if (!pointers.has(e.pointerId)) return;
+  if (embed&&e.pointerType==='touch'&&pointers.size===1&&start&&Math.abs(e.clientY-start.y)>Math.abs(e.clientX-start.x)&&Math.abs(e.clientY-start.y)>5) {start=null;return;}
   if (start&&!start.rotate&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<5) return;
   const prev=gesture();
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -373,6 +462,7 @@ map.onpointerup=e=>{
   } else lastTap={x,y,time:performance.now()};
 };
 map.addEventListener('wheel',e=>{
+  if (embed&&!e.ctrlKey) return;
   e.preventDefault();
   zoom(Math.exp(clamp(-e.deltaY*(e.deltaMode?.06:.002),-.6,.6)),e.clientX,e.clientY);
 },{passive:false});
@@ -389,37 +479,43 @@ map.onkeydown=e=>{
 document.addEventListener('keydown',e=>{if (e.key==='Escape') close();});
 async function fetchReport() {
   const token=loadId;
-  let record;
+  let feed;
   try {
     const response=await fetch(skiFeed,{cache:'no-cache',signal:AbortSignal.timeout(12000)});
-    if (response.ok) record=parseSnow(await response.json(),skiResorts[id].slug,Date.now());
+    if (response.ok) feed=await response.json();
   } catch { /* Le lien officiel reste affiché. */ }
   if (token!==loadId) return;
+  if (feed) stationFeed=feed;
+  drawTotals();
+  clearTimeout(refreshTimer);refreshTimer=setTimeout(fetchReport,600000);
+}
+function drawTotals() {
+  const record=chooseSnow(stationFeed,skiResorts[id],report.neige);
   const info=[];
   if (record?.runs) info.push(record.runs.join('/')+' pistes');
   if (record?.lifts) info.push(record.lifts.join('/')+' remontées');
   $('numbers').textContent=info.length?'Ouvertes · '+info.join(' · '):'Ouvertures · bulletin officiel';
   $('stamp').textContent=info.length?date.format(record.time):'';
-  clearTimeout(refreshTimer);refreshTimer=setTimeout(fetchReport,600000);
 }
 async function loadStation(key) {
-  close();clearGPS();pointers.clear();start=null;lastTap=null;
+  close();stopReport?.();clearGPS();pointers.clear();start=null;lastTap=null;
   const token=++loadId;
-  id=key;
+  id=key;report={values:new Map(),caption:'Lecture du bulletin…'};
   $('station').value=key;
+  document.querySelector('header a').href='index.html?station='+key+'&v=62#local';
   const name=$('station').selectedOptions[0].text;
   $('name').textContent=name;document.title=name+' · Plan des pistes | Météo Atlas';
-  try {localStorage.setItem('meteoAtlas.localPlace',key);} catch { /* navigation privée */ }
+  try {if (!embed) localStorage.setItem('meteoAtlas.localPlace',key);} catch { /* navigation privée */ }
   $('loading').hidden=false;$('loading').textContent='Chargement du relief de '+name+'…';
   $('report').href=skiResorts[id].bulletin;
   $('numbers').textContent='Ouvertures · bulletin officiel';$('stamp').textContent='';
-  clearTimeout(refreshTimer);fetchReport();
+  clearTimeout(refreshTimer);if(!embed) fetchReport();
   request?.abort();request=new AbortController();
   const controller=request;
   const timer=setTimeout(()=>controller.abort(),30000);
   const baseURL='assets/ski/'+id;
   async function get(ext,type) {
-    const r=await fetch(baseURL+'.'+ext+'?v=61',{signal:controller.signal});
+    const r=await fetch(baseURL+'.'+ext+'?v=62',{signal:controller.signal});
     if (!r.ok) throw Error(ext+' HTTP '+r.status);
     return r[type]();
   }
@@ -434,7 +530,10 @@ async function loadStation(key) {
     const [data,buffer,image]=await Promise.all([get('json','json'),get('bin','arrayBuffer'),texture()]);
     if (token!==loadId) return;
     const next=domain(data,buffer);
-    surface=createSurface(relief,next.t,image);area=next;reset();
+    surface=createSurface(relief,next.t,image);area=next;
+    showReport({values:new Map(),caption:'Lecture du bulletin…'});
+    stopReport=watchOpenings(key,new Set(area.routes.map(r=>r.id)),showReport);
+    reset();
     cancelAnimationFrame(frame);draw();
     $('loading').hidden=true;
   } catch (e) {
@@ -447,11 +546,15 @@ async function loadStation(key) {
 }
 $('station').onchange=()=>{
   const key=$('station').value;
-  history.replaceState(null,'','?station='+key);
+  history.replaceState(null,'','?station='+key+'&v=62');
   loadStation(key);
 };
 document.addEventListener('visibilitychange',()=>{
-  if (document.hidden) clearGPS();else {fetchReport();redraw();}
+  if (document.hidden) clearGPS();else {if(!embed)fetchReport();redraw();}
+});
+if (embed) window.addEventListener('message',event=>{
+  if (event.origin===location.origin&&event.source===parent&&event.data==='refresh-openings')
+    window.dispatchEvent(new Event('refresh-openings'));
 });
 const entry=new URLSearchParams(location.search).get('station');
 loadStation(cams.has(entry)?entry:'auron');

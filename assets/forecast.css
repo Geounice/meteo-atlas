@@ -304,7 +304,7 @@ dialog::backdrop{background:#071d3c75;backdrop-filter:blur(6px);-webkit-backdrop
 #skiReload{background:transparent;display:grid;place-items:center;margin-right:-10px;width:44px;padding:0}
 #skiReload[aria-busy=true]{opacity:.5}
 #skiPanel #snowStatus,#skiPanel #skiModel{color:var(--muted);font-size:13px;line-height:1.4;padding-top:13px}
-#skiPanel #snowStatus.older,#speechStatus{color:#ffdc94}
+#skiPanel #snowStatus.older,#previewCounts .older,#speechStatus{color:#ffdc94}
 .ski-stats,.ski-depth{display:grid;align-items:center;grid-template-columns:1fr 1fr}
 .ski-stats{padding:11px 0 12px}
 .ski-stats>div+div{padding-left:16px;border-left:1px solid var(--line)}
@@ -321,11 +321,34 @@ dialog::backdrop{background:#071d3c75;backdrop-filter:blur(6px);-webkit-backdrop
 .ski-depth svg{width:100%;margin:auto;max-width:118px;color:var(--accent)}
 .ski-depth b{display:block;color:var(--text);font-size:21px;font-weight:560;letter-spacing:-.55px;margin-top:3px}
 #lastSnow{padding-top:10px}
-#skiMap{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:16px 0 3px;padding:12px 14px;border-radius:16px;background:var(--active);color:var(--ink);font-weight:620;font-size:16px;text-decoration:none}
-#skiMap span{flex:1}
-#skiMap small{color:inherit;display:block;font-weight:460;font-size:12px;margin-top:2px}
+#skiOverview{grid-column:1;align-self:start;min-width:0;scroll-margin-block:12px}
+#skiOverview:focus{outline:none}
+#skiMap,#toSnow,#toBulletin{display:flex;align-items:center;gap:6px;min-height:44px;background:transparent;color:var(--text);font-size:14px;text-decoration:none;text-transform:none;font-weight:600;letter-spacing:0;padding:0}
+#toSnow,#toBulletin{font-size:13px;color:var(--accent)}
+#previewCounts{display:flex;gap:5px 10px;justify-content:space-between;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted);padding:10px 0}
+#previewCounts b{font-size:16px;letter-spacing:-.3px;color:var(--text);font-weight:620;font-variant-numeric:tabular-nums}
+#previewCounts small{font-size:11px;width:100%}
+#planHolder{isolation:isolate;overflow:hidden;border-radius:17px;margin-inline:-7px;background:var(--soft)}
+#planHolder iframe{width:100%;height:clamp(395px,54svh,510px);border:0;display:block}
+#areaLink{display:block;color:var(--accent);font-weight:600;font-size:13px;text-decoration:none;padding:7px 0 12px}
+#fouxText{border-bottom:1px solid var(--line);padding-bottom:12px}
+#fouxText b{font-size:14px;color:var(--text);font-weight:600}
+#fouxText p{font-size:13px;line-height:1.4;padding-bottom:10px;color:var(--muted)}
+#fouxFrame,#fouxFrame iframe{width:100%;height:clamp(390px,58svh,600px);display:block;border:0;border-radius:14px;background:var(--soft)}
+#fouxFrame{position:relative;overflow:hidden}
+#fouxFrame::before{content:'Chargement du bulletin de La Foux…';position:absolute;inset:0;display:grid;place-items:center;font-size:13px}
+#fouxFrame iframe{position:relative;background:transparent}
+#bulletinPanel{scroll-margin-block:14px}
+#bulletinPanel:focus{outline:none}
+#bulletinPanel .bulletin-byline{padding-top:12px;font-weight:600;letter-spacing:-.25px;font-size:16px}
+#bulletinHelp,#bulletinMessage{font-size:14px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere;padding:7px 0 13px}
+#bulletinMessage:empty{display:none}
+.bulletin-pick,#readBulletin,#forgetBulletin{position:relative;display:grid;place-items:center;min-height:44px;background:var(--soft);border-radius:14px;font-size:14px;font-weight:600;color:var(--text);text-decoration:none}
+#forgetBulletin{background:none;color:var(--accent);width:100%;font-size:13px}
+.bulletin-pick:focus-within{outline:2px solid var(--accent)}
+#bulletinFile{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;font-size:16px}
+#bulletinPhoto{width:100%;border-radius:12px;margin-bottom:8px}
 #mapDetail{font-weight:450}
-#skiMap .symbol:last-child{width:19px}
 .ski-links,.ski-links a,.ski-links>span,#skiListen span{display:flex;align-items:center;gap:3px}
 .ski-links{justify-content:space-between;flex-wrap:wrap;line-height:1.25;color:var(--muted);font-size:12px}
 .ski-links a{min-height:44px;text-decoration:none;font-weight:550}
@@ -355,10 +378,11 @@ dialog::backdrop{background:#071d3c75;backdrop-filter:blur(6px);-webkit-backdrop
  .ski-stats small,.ski-links{font-size:11px}
  .ski-stats>div+div{padding-left:10px}
  #skiPeriods>div{padding:0 2px}
+ #toSnow,#toBulletin{font-size:12px}
 }
 @media(min-width:1000px){
- #localForecast.with-ski .daily-panel{grid-row:1/5}
- #localForecast.with-ski #webcamPanel{grid-row:5}
- #localForecast.with-ski .local-source{grid-row:6}
- #skiPanel{grid-column:2;grid-row:5/8;display:flex;flex-direction:column;gap:16px;align-self:start}
+ #localForecast.with-ski .daily-panel{grid-row:1/6}
+ #localForecast.with-ski #webcamPanel{grid-row:6}
+ #localForecast.with-ski .local-source{grid-row:7}
+ #skiPanel{grid-column:2;grid-row:6/9;display:flex;flex-direction:column;gap:16px;align-self:start}
 }
