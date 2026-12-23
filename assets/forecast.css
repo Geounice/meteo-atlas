@@ -262,6 +262,7 @@ dialog::backdrop{background:#071d3c75;backdrop-filter:blur(6px);-webkit-backdrop
 #localElevationGroup{display:flex;align-items:center;gap:8px;max-width:100%}
 #webcamJump::before{content:"";position:absolute;inset:-3px 0}
 #webcamJump .symbol{width:18px;height:18px}
+#stationViews{display:contents}
 #webcamPanel{min-width:0;scroll-margin-block:14px}
 #webcamPanel:focus-visible{outline:2px solid var(--accent)}
 #webcamPanel button{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;border-radius:50%}
@@ -381,8 +382,9 @@ dialog::backdrop{background:#071d3c75;backdrop-filter:blur(6px);-webkit-backdrop
  #toSnow,#toBulletin{font-size:12px}
 }
 @media(min-width:1000px){
- #localForecast.with-ski .daily-panel{grid-row:1/6}
- #localForecast.with-ski #webcamPanel{grid-row:6}
- #localForecast.with-ski .local-source{grid-row:7}
- #skiPanel{grid-column:2;grid-row:6/9;display:flex;flex-direction:column;gap:16px;align-self:start}
+ #localForecast.with-ski .daily-panel{grid-row:1/5}
+ #localForecast.with-ski #stationViews{grid-column:1;grid-row:5;display:flex;flex-direction:column;align-self:start;gap:16px;min-width:0}
+ #localForecast.with-ski #stationViews>.glass{align-self:stretch}
+ #localForecast.with-ski .local-source{grid-row:6}
+ #skiPanel{grid-column:2;grid-row:5/7;display:flex;flex-direction:column;gap:16px;align-self:start}
 }

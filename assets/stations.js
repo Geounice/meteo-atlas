@@ -217,10 +217,10 @@ function initStationPanel({$,dateKey,hourFormatter,wxText,wxIcon}) {
     }
     if (!point) {holder.replaceChildren();return;}
     const url='pistes.html?station='+point.id;
-    $('skiMap').href=url+'&v=62';
+    $('skiMap').href=url+'&v=63';
     const frame=document.createElement('iframe');
     frame.title='Plan 3D et ouvertures · '+point.name;
-    frame.src=url+'&embed=1&v=62';
+    frame.src=url+'&embed=1&v=63';
     counts.textContent='Recherche du dernier relevé…';
     holder.replaceChildren(frame);
   }

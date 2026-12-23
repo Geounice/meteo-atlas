@@ -1,4 +1,4 @@
-import {clamp,projector,distance} from './domain.js?v=62';
+import {clamp,projector,distance} from './domain.js?v=63';
 
 const TAU=Math.PI*2;
 const white='#fbfdff', ink='#123250';
@@ -6,7 +6,7 @@ const cameraShape=new Path2D('M-8 -3 Q-8 -5 -6 -5 H0 Q2 -5 2 -3 V3 Q2 5 0 5 H-6 
 
 export function paint(ctx,area,view,state) {
   const {width:w,height:h}=view, project=projector(view);
-  const {selected,accepted,statusMode,stateOf,embed,scaleRatio,activeCam,location,lines,blocked}=state;
+  const {selected,accepted,hasReports,stateOf,embed,scaleRatio,activeCam,location,lines,blocked}=state;
   const markers=[],labels=[];
   ctx.clearRect(0,0,w,h);
   ctx.lineJoin=ctx.lineCap='round';
@@ -51,24 +51,22 @@ export function paint(ctx,area,view,state) {
     visibleRoutes.push({r,path,points,status:stateOf(r)});
   }
   visibleRoutes.sort((a,b)=>Number(a.r.lift)-Number(b.r.lift)||b.r.length-a.r.length);
-  if (statusMode) {
-    const order=s=>s.state==='unknown'?0:s.state==='closed'||s.state==='planned_closed'?2:1;
-    visibleRoutes.sort((a,b)=>order(a.status)-order(b.status));
-  }
-  const line=clamp((statusMode?2.45:1.75)+Math.log2(scaleRatio)*.78+(w>700?.85:0),1.6,5.5);
+  const priority=s=>s.state==='unknown'?0:['opened','scheduled'].includes(s.state)?1:2;
+  visibleRoutes.sort((a,b)=>priority(a.status)-priority(b.status));
+  const line=clamp(2.5+Math.log2(scaleRatio)*.78+(w>700?.85:0),1.85,5.5);
   function trail({r,path,points,status},focus) {
-    const color=statusMode?status.color:r.color;
-    const muted=statusMode&&status.state==='unknown';
+    const color=r.color;
+    const muted=hasReports&&status.state==='unknown';
     const old=ctx.globalAlpha;
     if (muted&&!focus) ctx.globalAlpha*=.78;
-    const size=focus ? 5.2 : muted ? 1.55 : r.lift ? line*.75 : line;
+    const size=focus ? 5.2 : muted ? line*.7 : r.lift ? line*.77 : line;
     ctx.strokeStyle=white;
     ctx.lineWidth=size+(focus?4:1.75);
     ctx.stroke(path);
     ctx.lineWidth=size;
     ctx.strokeStyle=color;
-    if (statusMode&&status.dotted) ctx.setLineDash([r.lift?6:10,size+2.6]);
-    else if (!statusMode&&r.lift) ctx.setLineDash([5,3]);
+    if (r.lift) ctx.setLineDash([5,size+2.5]);
+    else if (muted&&!focus) ctx.setLineDash([1,size+2]);
     ctx.stroke(path);ctx.setLineDash([]);
     if (r.lift||focus) for (const p of [points[0],points.at(-1)]) {
       if (visible(p)) dot(...p,focus?5:line+1,color,focus?2.3:1.2);
@@ -80,22 +78,46 @@ export function paint(ctx,area,view,state) {
   ctx.globalAlpha=1;
   const focus=visibleRoutes.find(t=>t.r===selected);
   if (focus) trail(focus,true);
-  if (statusMode) {
-    // Réserver d’abord les croix et les ouvertures partielles. Les symboles
-    // restent lisibles même si deux couleurs sont difficiles à distinguer.
-    const marked=new Set();
-    for (const {r,points,status} of visibleRoutes.slice().reverse()) {
-      if (['opened','scheduled','unknown'].includes(status.state)||marked.has(r.name)) continue;
-      for (const f of [.5,.3,.7]) {
-        const p=points[Math.floor((points.length-1)*f)];
-        if (!visible(p,9)||!reserve(...p,19,19)) continue;
-        marked.add(r.name);
-        dot(...p,8,status.color,1.6);
-        ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=white;
-        ctx.font='bold 14px sans-serif';ctx.fillText(status.mark,p[0],p[1]+.5);break;
+  // Un symbole reste attaché à son tracé même quand plusieurs pistes se croisent.
+  // Placer les fermetures d'abord et réserver de l'espace entre les repères.
+  const symbols=[],marked=new Set();
+  function markRoute({r,points,status}) {
+    const chosen=r===selected, important=priority(status)===2;
+    if (!chosen&&(!hasReports||selected)) return;
+    const key=[r.kind,r.name||r.id,status.state].join('/');
+    if (!chosen&&scaleRatio<2&&marked.has(key)) return;
+    if (!chosen&&!important&&r.length*view.scale<(scaleRatio<1.6?36:20)) return;
+    const radius=chosen?10:important?8.5:scaleRatio<1.6?7:8;
+    const spacing=important||chosen?radius*2+3:scaleRatio<1.6?34:25;
+    for (const f of [.5,.32,.68,.18,.82,.08,.92]) {
+      const p=points[Math.round((points.length-1)*f)];
+      if (!visible(p,radius+2)||!reserve(...p,spacing,spacing)) continue;
+      const [x,y]=p;
+      marked.add(key);
+      symbols.push({x,y,r});
+      const color=status.color;
+      dot(x,y,radius+.8,color,1.3);
+      if (status.dotted) dot(x,y,radius-1,white);
+      const ink=status.dotted?color:white;
+      const d=radius*.48;
+      if (status.mark==='✓'||status.mark==='×') {
+        ctx.beginPath();
+        if (status.mark==='✓') {
+          ctx.moveTo(x-d,y);ctx.lineTo(x-d*.25,y+d*.78);ctx.lineTo(x+d,y-d*.86);
+        } else {
+          ctx.moveTo(x-d*.8,y-d*.8);ctx.lineTo(x+d*.8,y+d*.8);
+          ctx.moveTo(x+d*.8,y-d*.8);ctx.lineTo(x-d*.8,y+d*.8);
+        }
+        stroke(ink,Math.max(1.7,radius*.25));
+      } else {
+        ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=ink;
+        ctx.font='bold '+Math.round(radius*1.6)+'px sans-serif';ctx.fillText(status.mark,x,y+.5);
       }
+      break;
     }
   }
+  if (focus) markRoute(focus);
+  else for (const item of [...visibleRoutes].sort((a,b)=>priority(b.status)-priority(a.status)||b.r.length-a.r.length)) markRoute(item);
   if (location) {
     const p=project(location.pos);
     if (visible(p)) {
@@ -104,7 +126,7 @@ export function paint(ctx,area,view,state) {
       dot(...p,7,'#0678ff',3);reserve(...p,22,22);
     }
   }
-  const cams=(statusMode&&activeCam==null&&scaleRatio<1.6?[]:area.cameras).map((pos,i)=>({i,p:project(pos)})).sort((a,b)=>Number(b.i===activeCam)-Number(a.i===activeCam));
+  const cams=(activeCam==null&&scaleRatio<1.6?[]:area.cameras).map((pos,i)=>({i,p:project(pos)})).sort((a,b)=>Number(b.i===activeCam)-Number(a.i===activeCam));
   for (const {p,i} of cams) {
     if (!visible(p,9)) continue;
     const [x,y]=p;
@@ -146,7 +168,7 @@ export function paint(ctx,area,view,state) {
     if (route) labels.push({r:route,x,y,width});
   }
   function routeLabel({r,points,status}) {
-    const color=statusMode?status.color:r.color;
+    const color=r.color;
     if (!r.named||used.has(r.name)) return;
     for (const f of [.48,.3,.68,.85,.16]) {
       const p=points[Math.floor((points.length-1)*f)];
@@ -171,6 +193,12 @@ export function paint(ctx,area,view,state) {
     if (t.r!==selected&&t.r.length*view.scale>80) routeLabel(t);
   }
   return (x,y)=>{
+    let nearest,range=13;
+    for (const m of symbols) {
+      const d=Math.hypot(m.x-x,m.y-y);
+      if (d<range) {nearest=m.r;range=d;}
+    }
+    if (nearest) return {route:nearest};
     const cam=markers.find(p=>Math.hypot(p.x-x,p.y-y)<=19);
     if (cam) return {camera:cam.i};
     const label=labels.find(p=>Math.abs(p.x-x)<p.width/2&&Math.abs(p.y-y)<=12);

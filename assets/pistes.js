@@ -1,9 +1,9 @@
-import {domain,clamp,projector} from './domain.js?v=62';
-import {createSurface} from './surface.js?v=62';
-import {paint} from './trails.js?v=62';
-import {showAltitude} from './altitudes.js?v=62';
+import {domain,clamp,projector} from './domain.js?v=63';
+import {createSurface} from './surface.js?v=63';
+import {paint} from './trails.js?v=63';
+import {showAltitude} from './altitudes.js?v=63';
 
-import {styles,watchOpenings} from './openings.js?v=62';
+import {styles,watchOpenings} from './openings.js?v=63';
 
 const embed=window.self!==window.top&&new URLSearchParams(location.search).get('embed')==='1';
 document.documentElement.classList.toggle('embed',embed);
@@ -14,11 +14,12 @@ const view={width:0,height:0,cx:0,cy:0,cz:0,angle:0,tilt:0,eye:1e6,scale:1,drag:
 let id,area,surface,base=1,frame=0,hit,selected,activeCam,locationFix,lines=[],filter='',query='';
 let panel='',cleanup,dragEnd,noticeEnd,refreshTimer,loadId=0,request,positionId=0;
 let report={values:new Map(),caption:'Lecture du bulletin…'},stopReport;
-let statusMode=true,statusFilter='',refreshList;
+let statusFilter='',refreshList;
 const stateOf=r=>report.values.get(r.id)||{...styles.unknown,state:'unknown'};
 function badge(style) {
   const b=node('b',style.mark,'status-dot');
   b.style.setProperty('--state',style.color);
+  if (style.dotted) b.classList.add('planned');
   b.setAttribute('aria-hidden','true');
   return b;
 }
@@ -36,6 +37,10 @@ function showReport(next) {
   if (report.values.size<area.routes.length&&keys.size) keys.add('unknown');
   if (!keys.has(statusFilter)) statusFilter='';
   legend.replaceChildren();
+  if (!keys.size&&report.caption!=='Lecture du bulletin…') {
+    const unknown=node('span','État des pistes non communiqué','missing');
+    unknown.prepend(badge(styles.unknown));legend.append(unknown);
+  }
   if (keys.size) {
     for (const [k,v] of Object.entries(styles)) {
       if (!keys.has(k)) continue;
@@ -43,14 +48,13 @@ function showReport(next) {
       label.dataset.state=k;
       label.setAttribute('aria-label','Filtrer · '+v.label);
       label.onclick=()=>{
-        query=filter='';
         statusFilter=statusFilter===k?'':k;
         redraw();
       };
       label.prepend(badge(v));legend.append(label);
     }
   }
-  $('sourceStatus').textContent=report.caption+' · Station ↗';
+  $('sourceStatus').textContent=report.caption==='Détail par piste indisponible'?'Consulter la station ↗':report.caption+' · Station ↗';
   $('sourceStatus').href=id==='isola2000'&&report.forecast?'https://isola2000.com/bulletin-pistes/':skiResorts[id].bulletin;
   const link=report.link?'Liaison · '+report.link.label+' · '+report.caption+' ↗':'';
   $('connection').hidden=!link;
@@ -65,17 +69,12 @@ function showReport(next) {
   }
   refreshList?.();redraw();
 }
-function setMode(status) {
-  statusMode=status;
-  $('statusMode').setAttribute('aria-pressed',String(status));
-  $('gradeMode').setAttribute('aria-pressed',String(!status));
-  $('states').hidden=$('sourceStatus').hidden=!status;
-  $('grades').hidden=status;
-  if (!status) statusFilter='';
-  redraw();
+for (const button of $('grades').children) {
+  button.onclick=()=>{
+    filter=filter===button.dataset.grade?'':button.dataset.grade;
+    redraw();
+  };
 }
-$('statusMode').onclick=()=>setMode(true);
-$('gradeMode').onclick=()=>setMode(false);
 $('finder').onclick=()=>$('routes').click();
 const date=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 const number=n=>Math.round(n).toLocaleString('fr-FR');
@@ -102,15 +101,20 @@ function lens() {
 function draw() {
   frame=0;
   if (!area||!surface||!view.width||!view.height) return;
-  for (const button of $('states').children) {
-    const pressed=String(button.dataset.state===statusFilter);
-    if (button.getAttribute('aria-pressed')!==pressed) button.setAttribute('aria-pressed',pressed);
+  for (const [id,key,choice] of [['grades','grade',filter],['states','state',statusFilter]]) {
+    for (const button of $(id).children) {
+      if (!button.dataset[key]) continue;
+      const pressed=String(button.dataset[key]===choice);
+      if (button.getAttribute('aria-pressed')!==pressed) button.setAttribute('aria-pressed',pressed);
+    }
   }
-  $('clearFilter').hidden=!!panel||!(query||filter);
+  const empty=!area.routes.some(accepted);
+  $('clearFilter').hidden=!!panel||!(query||empty);
+  $('clearFilter').textContent=empty?'Aucun tracé · Tout afficher ×':'Effacer les filtres ×';
   lens();
   surface.draw(view);
   const blocked=[...document.querySelectorAll('header > *,.group,.dock,.credit,#clearFilter')].map(e=>e.getBoundingClientRect());
-  hit=paint(ctx,area,view,{selected,accepted,statusMode,stateOf,embed,activeCam,scaleRatio:view.scale/base,blocked,location:locationFix,lines});
+  hit=paint(ctx,area,view,{selected,accepted,hasReports:report.values.size>0,stateOf,embed,activeCam,scaleRatio:view.scale/base,blocked,location:locationFix,lines});
   $('compass').firstElementChild.style.transform='rotate('+(-view.angle)+'rad)';
   $('mode').textContent=view.tilt?'2D':'3D';
   if (panel==='orient') {
@@ -240,7 +244,7 @@ function toggle(key,callback) {
 }
 function detail(r) {
   const box=open('detail',r.name);
-  selected=r;statusFilter=filter=query='';
+  selected=r;
   const line=node('p',r.lift?r.label:'Piste · '+r.label);
   line.prepend(node('i','',r.kind));
   if (r.section) line.append(' · '+r.section);
@@ -287,7 +291,7 @@ toggle('routes',()=>{
     redraw();
   }
   input.value=query;select.value=filter;input.oninput=select.onchange=update;
-  byStatus.onchange=()=>{setMode(true);update();};refreshList();
+  byStatus.onchange=update;refreshList();
 });
 toggle('help',()=>{
   const box=open('help','Le plan des pistes');
@@ -502,7 +506,7 @@ async function loadStation(key) {
   const token=++loadId;
   id=key;report={values:new Map(),caption:'Lecture du bulletin…'};
   $('station').value=key;
-  document.querySelector('header a').href='index.html?station='+key+'&v=62#local';
+  document.querySelector('header a').href='index.html?station='+key+'&v=63#local';
   const name=$('station').selectedOptions[0].text;
   $('name').textContent=name;document.title=name+' · Plan des pistes | Météo Atlas';
   try {if (!embed) localStorage.setItem('meteoAtlas.localPlace',key);} catch { /* navigation privée */ }
@@ -515,7 +519,7 @@ async function loadStation(key) {
   const timer=setTimeout(()=>controller.abort(),30000);
   const baseURL='assets/ski/'+id;
   async function get(ext,type) {
-    const r=await fetch(baseURL+'.'+ext+'?v=62',{signal:controller.signal});
+    const r=await fetch(baseURL+'.'+ext+'?v=63',{signal:controller.signal});
     if (!r.ok) throw Error(ext+' HTTP '+r.status);
     return r[type]();
   }
@@ -546,7 +550,7 @@ async function loadStation(key) {
 }
 $('station').onchange=()=>{
   const key=$('station').value;
-  history.replaceState(null,'','?station='+key+'&v=62');
+  history.replaceState(null,'','?station='+key+'&v=63');
   loadStation(key);
 };
 document.addEventListener('visibilitychange',()=>{

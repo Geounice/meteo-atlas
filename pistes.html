@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#d4e4ee">
 <link rel="icon" href="assets/atlas.svg?v=58">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=58">
-<link rel="stylesheet" href="assets/pistes.css?v=62">
+<link rel="stylesheet" href="assets/pistes.css?v=63">
 <title>Plan des pistes · Météo Atlas</title>
 </head>
 <body>
@@ -15,7 +15,7 @@
   <canvas id="map" aria-label="Plan interactif des pistes. Flèches pour déplacer, plus et moins pour zoomer. Les tracés sont aussi disponibles dans la liste." tabindex="0"></canvas>
   <div id="loading" role="status"><span>Chargement du relief…</span></div>
   <header>
-    <a class="circle glass" href="index.html?v=62#local" aria-label="Retour à la météo locale"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></a>
+    <a class="circle glass" href="index.html?v=63#local" aria-label="Retour à la météo locale"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></a>
     <label class="glass station"><small>MÉTÉO ATLAS · PISTES</small><span><b id="name"></b><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
       <select id="station" aria-label="Changer de station"><option value="auron">Auron</option><option value="isola2000">Isola 2000</option><option value="colmiane">La Colmiane</option><option value="lafoux">La Foux d’Allos</option><option value="praloup">Pra Loup</option></select>
     </label>
@@ -24,6 +24,7 @@
   <div id="tools">
     <div class="glass group">
       <button id="mode" title="Basculer entre le plan et le relief">2D</button>
+      <button id="finder" aria-label="Liste des pistes et remontées"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg></button>
       <button id="orient" aria-label="Régler la rotation et l’inclinaison" title="Angle de vue"><svg viewBox="0 0 24 24"><path d="M18 15c3-1 4-2.2 4-4S18 6 12 6 2 8 2 11s4 5 12 5m-4-4 4 4-4 4"/></svg></button>
     </div>
     <div class="glass group">
@@ -45,10 +46,15 @@
         <div id="body"></div>
       </section>
       <div id="summary">
-        <div id="switch" aria-label="Affichage du plan"><button id="statusMode" aria-pressed="true">Ouvertures</button><button id="gradeMode" aria-pressed="false">Difficulté</button><button id="finder" aria-label="Liste des pistes et remontées"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg></button></div>
+        <div id="grades" class="legend" role="group" aria-label="Filtrer par difficulté ou remontée">
+          <button data-grade="novice" aria-pressed="false"><i class="novice"></i>Verte</button>
+          <button data-grade="easy" aria-pressed="false"><i class="easy"></i>Bleue</button>
+          <button data-grade="intermediate" aria-pressed="false"><i class="intermediate"></i>Rouge</button>
+          <button data-grade="advanced" aria-pressed="false"><i class="advanced"></i>Noire</button>
+          <button data-grade="lift" aria-pressed="false"><i class="lift"></i>Remontée</button>
+        </div>
         <div id="states" class="legend" role="group" aria-label="Filtrer par état"></div>
         <a id="sourceStatus" target="_blank" rel="noopener" aria-live="polite">Lecture du bulletin…</a>
-        <div class="legend" id="grades" hidden><span><i class="novice"></i>Verte</span><span><i class="easy"></i>Bleue</span><span><i class="intermediate"></i>Rouge</span><span><i class="advanced"></i>Noire</span><span><i class="lift"></i>Remontée</span></div>
         <a id="connection" target="_blank" rel="noopener" hidden></a>
         <a id="report" target="_blank" rel="noopener"><span id="stamp"></span><span id="numbers">Bulletin de la station</span><svg viewBox="0 0 24 24"><path d="M6 18 18 6M8 6h10v10"/></svg></a>
       </div>
@@ -65,7 +71,7 @@
   <div class="info">
     <div class="links"><a id="official" target="_blank" rel="noopener">Plan officiel ↗</a><a id="opening" target="_blank" rel="noopener">Ouvertures ↗</a></div>
     <p>Déplace le plan avec un doigt. Avec deux doigts, pince pour zoomer ou tourne pour changer la vue. Sur ordinateur, utilise la molette et le clic droit maintenu. La flèche circulaire règle aussi l’inclinaison.</p>
-    <p>Touche une piste, une remontée ou une webcam. En mode Ouvertures, les pointillés de couleur indiquent une prévision. Le gris indique une information manquante. Touche un état dans la légende pour isoler les tracés concernés. Touche-le de nouveau pour tout afficher. Le mode Difficulté reprend les couleurs des pistes. Les mesures portent sur le tronçon sélectionné et les webcams repèrent les secteurs filmés.</p>
+    <p>Touche une piste, une remontée ou une webcam. La couleur du tracé indique la difficulté. Les remontées sont en tirets. Une coche signale une ouverture et une croix une fermeture. Les symboles sur fond blanc correspondent à des prévisions. Le point d’interrogation indique un état inconnu. Touche une difficulté puis un état pour combiner les filtres. Un deuxième appui retire le filtre. Les mesures portent sur le tronçon sélectionné et les webcams repèrent les secteurs filmés.</p>
     <p>Les prévisions d’Auron, d’Isola 2000 et de La Colmiane sont lues automatiquement sur les feuilles des stations. À Isola 2000, un relevé récent de Lumiplan a priorité. Les plans de La Foux et de Pra Loup se recoupent sur la liaison. Chaque carte indique les états publiés par sa station. Une erreur de lecture ou un changement en cours de journée reste possible.</p>
     <p><strong>Plan indicatif.</strong> Le décor hivernal est illustré. Des tracés peuvent être incomplets ou apparaître à travers le relief. Vérifie le bulletin et suis le balisage sur place. Ta position reste sur cet appareil.</p>
     <details><summary>Données et crédits</summary>
@@ -77,6 +83,6 @@
     </details>
   </div>
 </template>
-<script src="assets/stations.js?v=62"></script>
-<script type="module" src="assets/pistes.js?v=62"></script>
+<script src="assets/stations.js?v=63"></script>
+<script type="module" src="assets/pistes.js?v=63"></script>
 </body></html>

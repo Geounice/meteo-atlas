@@ -45,7 +45,7 @@ async function validateFrontend(files) {
     assert(webcams.has(id)&&/^https:\/\//.test(resort.map)&&/^https:\/\//.test(resort.bulletin)&&/\/\d{6}$/.test(resort.forecast),'Bad mountain source '+id);
   }
   assert(html.includes('id="bulletinFile"')&&html.includes('id="bulletinPanel"')&&
-    html.indexOf('id="skiOverview"')>html.indexOf('id="localNow"')&&html.indexOf('id="skiOverview"')<html.indexOf('id="localHourlyPanel"'),'Station preview or bulletin missing');
+    html.indexOf('id="skiOverview"')>html.indexOf('id="webcamPanel"')&&html.indexOf('id="skiOverview"')<html.indexOf('id="skiPanel"'),'Station preview or bulletin missing');
   const clock=Date.parse('2026-12-22T21:00Z');
   const sample={releveLe:'2026-12-22T09:00Z',pistesOuvertes:0,pistesTotal:18,basCm:0,hautCm:null,
     pistesParNiveau:{vertes:{ouvertes:0,total:5},bleues:{ouvertes:0,total:5},rouges:{ouvertes:0,total:6},noires:{ouvertes:0,total:2}}};
@@ -161,6 +161,10 @@ async function validateTerrain() {
   const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
   check(new Set(ids).size===ids.length,'Duplicate IDs on terrain page');
   check(files['assets/stations.js'].includes('pistes.html?station=')&&html.includes('assets/pistes.js?v='),'Missing ski links');
+  const legends=html.slice(html.indexOf('id="summary"'),html.indexOf('id="connection"'));
+  check(legends.includes('id="grades"')&&legends.includes('id="states"')&&
+    !legends.includes(' hidden')&&['novice','easy','intermediate','advanced','lift'].every(level=>legends.includes('data-grade="'+level+'"')),
+    'Difficulty and opening filters should be visible together');
   const {domain,projector,distance}=await import('data:text/javascript;base64,'+read('assets/domain.js').toString('base64'));
   const cams=new Function(files['assets/stations.js']+';return stationWebcams()')();
   for (const [id,station] of cams) {

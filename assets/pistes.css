@@ -79,7 +79,7 @@ h2 {font-size:20px;letter-spacing:-.6px;margin:0 0 0 4px;line-height:1.18}
 .filters select {width:45%}
 .track {width:100%;min-height:46px;border-top:1px solid var(--rule);text-align:left;font-weight:610;justify-content:start;padding:5px 0}
 .track small {margin-left:auto;font-size:12px;font-weight:490;color:var(--faint);padding-left:6px;text-align:right}
-.track b {display:block;font-size:11px;color:var(--faint);font-weight:500}
+.track b:not(.status-dot) {display:block;font-size:11px;color:var(--faint);font-weight:500}
 .stats {display:flex;justify-content:space-between;gap:6px;margin:10px 0}
 .stats span {display:flex;flex-direction:column;font-size:11px;color:var(--faint);font-weight:530;gap:3px}
 .stats strong {font-variant-numeric:tabular-nums;font-size:clamp(14px,4vw,17px);color:#0e2943;letter-spacing:-.4px}
@@ -146,22 +146,19 @@ input[type=range] {width:100%;min-width:60px;accent-color:var(--blue)}
 .media span {text-align:center}
 .media .problem {position:relative;z-index:1}
 #body .media a {color:white}
-#switch{display:flex;align-items:center;background:#d8e5f1;border-radius:15px;gap:2px;margin:9px 0 0;padding:3px}
-#switch button{flex:1;font-size:14px;font-weight:600;min-height:34px;border-radius:12px}
-#switch button[aria-pressed=true]{color:#102f54;background:white;box-shadow:0 1px 5px #16375626}
-#switch #finder{flex:0 0 41px}
 #finder svg{width:18px;height:18px}
-#states{padding:6px 0 0;flex-wrap:wrap;row-gap:2px}
-#states button{gap:4px;min-height:32px;padding:0 6px;border-radius:12px}
-#states button[aria-pressed=true]{background:#d6e8fe;box-shadow:inset 0 0 0 1.5px #236abe;color:#04366e}
-#stamp{white-space:nowrap}
-#states:empty{padding:0}
-#states b,.status-dot{background:var(--state);font-size:13px;color:white;width:16px;height:16px;border-radius:50%;display:inline-grid;place-items:center;line-height:1;font-weight:740}
+#grades,#states{column-gap:1px;flex-wrap:wrap;row-gap:2px;letter-spacing:-.13px}
+#grades{padding:5px 0 3px;border-bottom:1px solid var(--rule)}
+#states{padding:3px 0 0;min-height:36px}
+.legend button{gap:4px;min-height:34px;padding:0 5px;border-radius:12px}
+.legend button[aria-pressed=true]{background:#d6e8fe;box-shadow:inset 0 0 0 1.5px #236abe;color:#04366e}
+#states .missing{color:var(--faint);font-size:12px;gap:6px}
+.status-dot{background:var(--state);font-size:13px;color:white;width:16px;height:16px;flex:none;border-radius:50%;display:inline-grid;place-items:center;line-height:1;font-weight:740}
+.status-dot.planned{background:white;color:var(--state);box-shadow:inset 0 0 0 1.5px var(--state)}
 #sourceStatus{display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;font-weight:600;min-height:34px}
 #connection{display:block;text-align:center;padding:6px 0;font-size:12px;font-weight:650}
 .embed #connection{display:none}
 #report{min-height:32px;border-top:1px solid var(--rule)}
-#grades{padding-bottom:10px}
 .line-status{font-weight:630;display:flex;align-items:center;gap:5px;font-size:13px}
 .track .line-status{font-size:11px;font-weight:550;margin-top:3px;max-width:180px}
 #sheetTitle{font-size:18px}
@@ -179,14 +176,16 @@ input[type=range] {width:100%;min-width:60px;accent-color:var(--blue)}
 .embed .credit{margin:0 auto 3px;font-size:9px}
 .embed #finder{display:flex}
 .embed .dock{border-radius:17px;padding:0 6px 3px}
-.embed #switch{margin-top:5px}
-.embed #switch button{font-size:13px;min-height:31px}
-.embed #states{padding:3px 0 0;font-size:clamp(10px,3.2vw,12px)}
-.embed #states button{padding:0 3px;gap:3px;min-height:31px}
-@media(max-width:310px){.embed #states{font-size:9.5px;column-gap:0}}
+.embed .legend{font-size:clamp(10px,3.2vw,12px)}
+.embed .legend button{padding:0 3px;gap:3px;min-height:33px}
+@media(max-width:335px){
+ .embed .legend{font-size:clamp(9.5px,3.35vw,10.5px);column-gap:0}
+ .embed .legend button,.legend button{gap:3px;padding-inline:2px}
+ .embed .legend i:not(.lift){width:8px;height:8px}
+ .embed .legend .lift{width:10px}
+}
 .embed #sourceStatus{font-size:11.5px;min-height:30px}
 .embed #body{max-height:48dvh}
-.embed #grades{font-size:10px;flex-wrap:wrap;row-gap:6px}
 .embed .stats{margin-block:6px}
 .embed .stats strong{font-size:14px}
 .embed #body .primary{font-size:13px}
