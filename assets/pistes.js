@@ -1,14 +1,14 @@
 import {domain,clamp,projector} from './domain.js?v=63';
-import {createSurface} from './surface.js?v=63';
+import {createSurface} from './surface.js?v=64';
 import {paint} from './trails.js?v=63';
-import {showAltitude} from './altitudes.js?v=63';
+import {showAltitude} from './altitudes.js?v=64';
 
-import {styles,watchOpenings} from './openings.js?v=63';
+import {styles,watchOpenings} from './openings.js?v=64';
 
 const embed=window.self!==window.top&&new URLSearchParams(location.search).get('embed')==='1';
 document.documentElement.classList.toggle('embed',embed);
 const $=id=>document.getElementById(id);
-const map=$('map'), relief=$('relief'), ctx=map.getContext('2d');
+const map=$('map'), ctx=map.getContext('2d');
 const rad=Math.PI/180, pointers=new Map(), cams=stationWebcams();
 const view={width:0,height:0,cx:0,cy:0,cz:0,angle:0,tilt:0,eye:1e6,scale:1,drag:false};
 let id,area,surface,base=1,frame=0,hit,selected,activeCam,locationFix,lines=[],filter='',query='';
@@ -208,7 +208,7 @@ function resize() {
   if (!width||!height) return;
   if (width===view.width&&height===view.height) return;
   const ratio=Math.min(window.devicePixelRatio||1,2);
-  for (const canvas of [map,relief]) {
+  for (const canvas of [map,$('relief')]) {
     canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
   }
   ctx.setTransform(ratio,0,0,ratio,0,0);
@@ -335,7 +335,7 @@ function camera(index=0) {
     const timer=setTimeout(()=>ctrl.abort(),8500);
     let src;
     try {
-      const r=await fetch(item.url+'?t='+Math.floor(Date.now()/60000),{credentials:'omit',signal:ctrl.signal});
+      const r=await fetch(item.url,{cache:'no-cache',credentials:'omit',signal:ctrl.signal});
       if (!r.ok) throw Error();
       const modified=Date.parse(r.headers.get('Last-Modified'));
       const img=new Image();
@@ -498,7 +498,7 @@ function drawTotals() {
   const info=[];
   if (record?.runs) info.push(record.runs.join('/')+' pistes');
   if (record?.lifts) info.push(record.lifts.join('/')+' remontées');
-  $('numbers').textContent=info.length?'Ouvertes · '+info.join(' · '):'Ouvertures · bulletin officiel';
+  $('numbers').textContent=info.length?'Bilan · '+info.join(' · '):'Ouvertures · bulletin officiel';
   $('stamp').textContent=info.length?date.format(record.time):'';
 }
 async function loadStation(key) {
@@ -506,12 +506,14 @@ async function loadStation(key) {
   const token=++loadId;
   id=key;report={values:new Map(),caption:'Lecture du bulletin…'};
   $('station').value=key;
-  document.querySelector('header a').href='index.html?station='+key+'&v=63#local';
+  document.querySelector('header a').href='index.html?station='+key+'&v=64#local';
   const name=$('station').selectedOptions[0].text;
   $('name').textContent=name;document.title=name+' · Plan des pistes | Météo Atlas';
   try {if (!embed) localStorage.setItem('meteoAtlas.localPlace',key);} catch { /* navigation privée */ }
   $('loading').hidden=false;$('loading').textContent='Chargement du relief de '+name+'…';
-  $('report').href=skiResorts[id].bulletin;
+  $('report').href=$('sourceStatus').href=skiResorts[id].bulletin;
+  $('sourceStatus').textContent=report.caption;
+  $('states').replaceChildren();$('connection').hidden=true;
   $('numbers').textContent='Ouvertures · bulletin officiel';$('stamp').textContent='';
   clearTimeout(refreshTimer);if(!embed) fetchReport();
   request?.abort();request=new AbortController();
@@ -533,8 +535,9 @@ async function loadStation(key) {
   try {
     const [data,buffer,image]=await Promise.all([get('json','json'),get('bin','arrayBuffer'),texture()]);
     if (token!==loadId) return;
+    if (data.name!==key) throw Error('Relief d’une autre station');
     const next=domain(data,buffer);
-    surface=createSurface(relief,next.t,image);area=next;
+    surface=createSurface($('relief'),next.t,image);area=next;
     showReport({values:new Map(),caption:'Lecture du bulletin…'});
     stopReport=watchOpenings(key,new Set(area.routes.map(r=>r.id)),showReport);
     reset();
@@ -550,7 +553,7 @@ async function loadStation(key) {
 }
 $('station').onchange=()=>{
   const key=$('station').value;
-  history.replaceState(null,'','?station='+key+'&v=63');
+  history.replaceState(null,'','?station='+key+'&v=64');
   loadStation(key);
 };
 document.addEventListener('visibilitychange',()=>{

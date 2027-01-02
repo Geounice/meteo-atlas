@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 import re
 import unicodedata
-from urllib.request import urlopen
+from transport import read_url
 from zoneinfo import ZoneInfo
 
 
@@ -173,12 +173,7 @@ def main():
     parser.add_argument("geojson", type=Path)
     args = parser.parse_args()
     geo = json.loads(args.geojson.read_text(encoding="utf-8"))
-    with urlopen(SOURCE, timeout=25) as response:
-        if response.status != 200 or response.url != SOURCE or response.headers.get_content_type() != "text/html":
-            raise ValueError("Bulletin indisponible")
-        html = response.read(1_000_001)
-        if len(html) > 1_000_000:
-            raise ValueError("Bulletin tronqué")
+    html = read_url(SOURCE, "text/html", limit=1_000_000, timeout=25)
     status = collect(html.decode("utf-8"), geo, datetime.now(PARIS))
     print(json.dumps(status, separators=(",", ":")))
 

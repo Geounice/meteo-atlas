@@ -1,6 +1,10 @@
 """Contrôles hors ligne sur des bulletins synthétiques de l’Espace Lumière."""
 from datetime import datetime, timedelta
 import unittest
+from unittest.mock import patch
+import json
+
+import espace_lumiere
 
 from espace_lumiere import PARIS, parse_lafoux, parse_digisnow, parse_liftradar
 
@@ -105,6 +109,23 @@ class PraLoup(unittest.TestCase):
             self.assertFalse(old["byId"])
             self.assertNotIn("link", old)
         self.assertNotIn("neige", parse_liftradar(summary, details, self.geo, NOW+timedelta(days=2)))
+
+    def test_empty_widget_and_failed_details(self):
+        # Un widget horodaté mais sans correspondance ne doit pas bloquer
+        # un secours valide. Le bilan ne dépend pas du fichier de détails.
+        summary, details = bulletin()
+        empty = zones()
+        empty[0]["slopes"] = []
+        with patch("praloup.read", return_value=empty), patch.object(
+                espace_lumiere, "_fetch", side_effect=[json.dumps(summary), json.dumps(details)]):
+            result = espace_lumiere.collect(self.geo, NOW)
+            self.assertEqual(result["byId"]["4"]["state"], "opened")
+            self.assertEqual(result["source"], "LiftRadar")
+        with patch("praloup.read", return_value=[]), patch.object(
+                espace_lumiere, "_fetch", side_effect=[json.dumps(summary), OSError("HTTP 503")]):
+            result = espace_lumiere.collect(self.geo, NOW)
+            self.assertFalse(result["byId"])
+            self.assertEqual(result["neige"]["pistesOuvertes"], 1)
 
     def test_mismatch_and_duplicates(self):
         summary, details = bulletin()

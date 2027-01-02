@@ -223,7 +223,7 @@ dialog::backdrop{background:#071d3c75;backdrop-filter:blur(6px);-webkit-backdrop
 }
 
 #compactDay{display:none}
-@media(max-width:520px) and (max-height:740px), (max-width:999px) and (orientation:landscape) and (max-height:440px){
+@media(max-width:520px) and (max-height:765px), (max-width:999px) and (orientation:landscape) and (max-height:440px){
  #mapDays{display:none}
  .time-caption{position:relative}
  #compactDay:not(:disabled){display:block;position:absolute;inset:0;opacity:0;width:100%;height:100%}
@@ -387,4 +387,22 @@ dialog::backdrop{background:#071d3c75;backdrop-filter:blur(6px);-webkit-backdrop
  #localForecast.with-ski #stationViews>.glass{align-self:stretch}
  #localForecast.with-ski .local-source{grid-row:6}
  #skiPanel{grid-column:2;grid-row:5/7;display:flex;flex-direction:column;gap:16px;align-self:start}
+}
+
+#runSource{line-height:1.35;overflow-wrap:anywhere;min-height:1.35em}
+
+/* Laisser le curseur accessible au-dessus de la navigation fixe de Safari. */
+@media(max-width:520px) and (orientation:portrait){
+ .forecast:not(.local-view) .mapwrap{
+  --controls-height:500px;
+  width:min(100%,max(230px,calc((100svh - var(--controls-height) - env(safe-area-inset-top) - var(--bottom)) * var(--desktop-map-ratio,1))));
+  border-radius:18px;overflow:hidden
+ }
+ .controls .picker{padding-inline:7px;gap:4px}
+}
+@media(max-width:520px) and (max-height:765px) and (orientation:portrait){
+ .forecast:not(.local-view) .mapwrap{--controls-height:363px}
+}
+@media(min-width:375px) and (max-width:410px){
+ .controls .picker .symbol:first-child{display:none}
 }

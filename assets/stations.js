@@ -76,9 +76,11 @@ function stationWebcams(){
 }
 
 function parseSnow(feed, slug, now) {
-  const snow = feed?.stations?.find(s => s.id === slug)?.neige;
-  const time = Date.parse(snow?.releveLe);
-  if (!Number.isFinite(time) || time > now + 600000 || now - time >= 48*3600000) return null;
+  if (!Array.isArray(feed?.stations)) return null;
+  const snow = feed.stations.find(s => s?.id === slug)?.neige;
+  if (typeof snow?.releveLe !== 'string' || !/(?:Z|[+-]\d\d:\d\d)$/.test(snow.releveLe)) return null;
+  const time = Date.parse(snow.releveLe);
+  if (!Number.isFinite(time) || time > now || now - time >= 48*3600000) return null;
   function pair(n, total) {
     return Number.isInteger(n) && Number.isInteger(total) && n >= 0 && n <= total && total > 0
       ? [n, total] : null;
@@ -122,8 +124,9 @@ function skiWeatherURL(point) {
 }
 
 function skiDay(data, day, wxText) {
-  const {hourly, daily} = data;
-  if (daily?.time?.[0] !== day || !Array.isArray(hourly?.time)) return null;
+  const {hourly, daily, hourly_units:hourUnits, daily_units:dayUnits} = data;
+  if (daily?.time?.[0] !== day || !Array.isArray(hourly?.time) ||
+      (hourUnits && hourUnits.temperature_2m !== '°C')) return null;
   const periods = [];
   for (const hour of ['09','13','17']) {
     const i = hourly.time.indexOf(day+'T'+hour+':00');
@@ -133,15 +136,16 @@ function skiDay(data, day, wxText) {
     periods.push({hour:Number(hour), temp:Math.round(temp), code, sky:wxText(code), day:hourly.is_day?.[i] !== 0});
   }
   if (!periods.length) return null;
-  const [min,max,rainSnow,snow,gust] = ['temperature_2m_min','temperature_2m_max','precipitation_sum','snowfall_sum','wind_gusts_10m_max']
-    .map(key => daily[key]?.[0]);
+  const [min,max,rainSnow,snow,gust] = Object.entries({
+    temperature_2m_min:'°C',temperature_2m_max:'°C',precipitation_sum:'mm',snowfall_sum:'cm',wind_gusts_10m_max:'km/h'
+  }).map(([key,unit]) => !dayUnits || dayUnits[key] === unit ? daily[key]?.[0] : null);
   const phrases = [];
   const degrees = value => (Math.round(value) < 0 ? 'moins ' : '') + Math.abs(Math.round(value)) + (Math.abs(Math.round(value)) <= 1 ? ' degré' : ' degrés');
   const amount = n => n.toLocaleString('fr-FR',{maximumFractionDigits:1});
   const range = Number.isFinite(min) && Number.isFinite(max);
   if (Number.isFinite(snow) && snow > 0) phrases.push('Il pourrait tomber '+(snow < 0.1 ? 'moins de 0,1' : amount(snow))+' cm de neige.');
-  else if (Number.isFinite(rainSnow) && rainSnow >= 0)
-    phrases.push(rainSnow === 0 ? 'Pas de précipitations prévues.' : (rainSnow < 0.1 ? 'Moins de 0,1' : amount(rainSnow))+' mm de précipitations dans la journée.');
+  if (Number.isFinite(rainSnow) && (rainSnow > 0 || rainSnow === 0 && !(snow > 0)))
+    phrases.push(rainSnow === 0 ? 'Pas de précipitations prévues.' : (rainSnow < 0.1 ? 'Moins de 0,1' : amount(rainSnow))+' mm de précipitations au total dans la journée.');
   if (Number.isFinite(gust) && gust >= 0) phrases.push('Rafales jusqu’à '+Math.round(gust)+' km/h.');
   const summary = (range ? 'De '+Math.round(min)+' à '+Math.round(max)+' °C. ' : '')+phrases.join(' ');
   const voice = periods.map(t => 'À '+t.hour+' heures, '+t.sky.toLowerCase()+', '+degrees(t.temp)+'.').join(' ')
@@ -217,10 +221,10 @@ function initStationPanel({$,dateKey,hourFormatter,wxText,wxIcon}) {
     }
     if (!point) {holder.replaceChildren();return;}
     const url='pistes.html?station='+point.id;
-    $('skiMap').href=url+'&v=63';
+    $('skiMap').href=url+'&v=64';
     const frame=document.createElement('iframe');
     frame.title='Plan 3D et ouvertures · '+point.name;
-    frame.src=url+'&embed=1&v=63';
+    frame.src=url+'&embed=1&v=64';
     counts.textContent='Recherche du dernier relevé…';
     holder.replaceChildren(frame);
   }
@@ -330,6 +334,7 @@ function initStationPanel({$,dateKey,hourFormatter,wxText,wxIcon}) {
     const periods = $('skiPeriods');
     periods.hidden = !forecast;
     if (!forecast) {
+      $('skiModel').textContent = 'Modèle AROME de Météo-France';
       $('skiSummary').textContent = 'Prévisions du jour indisponibles. Consultez Météo-France.';
       return;
     }

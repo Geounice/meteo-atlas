@@ -1,17 +1,17 @@
-name: Vérification du frontend
+name: Contrôles hors ligne
 on:
   push:
     paths:
       - '**.html'
       - 'assets/**'
-      - 'scripts/check_frontend.mjs'
-      - '.github/workflows/frontend_checks.yml'
+      - 'scripts/**'
+      - '.github/workflows/**'
   pull_request:
     paths:
       - '**.html'
       - 'assets/**'
-      - 'scripts/check_frontend.mjs'
-      - '.github/workflows/frontend_checks.yml'
+      - 'scripts/**'
+      - '.github/workflows/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,3 +24,15 @@ jobs:
         with:
           node-version: '22'
       - run: node scripts/check_frontend.mjs
+
+      - run: node scripts/check_forecast.mjs
+      - run: node scripts/check_local_archives.mjs
+      - run: node scripts/check_stations.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy requests eccodes ecmwf-opendata Pillow PyYAML
+      - run: python scripts/check_workflows.py
+      - run: python -m unittest discover -s scripts -p 'test_*.py' -b
+      - run: python -m unittest discover -s scripts/openings -p 'test_*.py' -b
+      - run: python scripts/full_runs.py test

@@ -5,10 +5,24 @@ const temp=[[-24,"#480045"],[-22,"#74006d"],[-20,"#b000a9"],[-18,"#a23d9d"],[-16
 const fields={z500:{name:'500 hPa + pression mer',vars:['geopotential_height_500hPa','pressure_msl','temperature_500hPa'],unit:'dam',factor:.1,palette:[[496,"#001040"],[500,"#003366"],[504,"#003399"],[508,"#0000cc"],[512,"#0000ff"],[516,"#0033ff"],[520,"#0099ff"],[524,"#33ccff"],[528,"#66ffff"],[532,"#66ff99"],[536,"#66ff66"],[540,"#66ff00"],[544,"#bffa0e"],[548,"#ffff09"],[552,"#ffff84"],[556,"#fde851"],[560,"#ffcc00"],[564,"#ff9900"],[568,"#ff6900"],[572,"#ff4d33"],[576,"#ff3000"],[580,"#ff0000"],[584,"#cc0000"],[588,"#990000"],[592,"#6c0000"],[596,"#4f0000"],[600,"#000000"],[604,"#000000"]],classStep:4,discrete:true,alt:true},t850:{name:'Température 850 hPa',vars:['temperature_850hPa'],unit:'°C',palette:temp,classStep:2,discrete:true,alt:true},t2:{name:'Température à 2 m',vars:['temperature_2m'],unit:'°C',palette:temp,classStep:2,discrete:true},pressure:{name:'Pression au niveau mer',vars:['pressure_msl'],unit:'hPa',palette:[[970,'#5049aa'],[990,'#5394e0'],[1010,'#b3dfe4'],[1030,'#e9c477'],[1050,'#b9515c']]},rain:{name:'Précipitations · 1 h',vars:['precipitation'],unit:'mm',palette:[[0,"#ffffff"],[0.1,"#9be5fa"],[0.2,"#35c8f2"],[0.5,"#009ef5"],[1,"#00fa9a"],[2,"#30c86d"],[3,"#6bcb2e"],[4,"#83f700"],[5,"#acfa10"],[6,"#a6c837"],[7,"#d4eb24"],[8,"#be9800"],[9,"#ffa000"],[10,"#ff9b72"],[15,"#d2a49d"],[20,"#c96935"],[25,"#b83031"],[30,"#ff0000"],[40,"#bd0000"],[50,"#780000"],[60,"#83005d"],[70,"#a60087"],[100,"#df00d7"],[200,"#f500ff"]],thresholds:true},cloud:{name:'Couverture nuageuse',vars:['cloud_cover'],unit:'%',palette:[[0,'#b0d7e6'],[25,'#d5e0e6'],[50,'#abb8ca'],[75,'#8793ae'],[100,'#4b536d']]},gust:{name:'Rafales à 10 m',vars:['wind_gusts_10m'],unit:'km/h',palette:[[0,"#ffffff"],[5,"#b8e9f8"],[10,"#80d9f4"],[15,"#3bc8fa"],[20,"#00b2f3"],[25,"#009ef2"],[30,"#00f8ab"],[35,"#39cd71"],[40,"#72cc31"],[45,"#a0f42a"],[50,"#bbfa15"],[55,"#e1fa22"],[60,"#f3df00"],[65,"#c19a00"],[70,"#ffb400"],[75,"#ff9f70"],[80,"#d9a8a0"],[85,"#c86940"],[90,"#b62b30"],[100,"#ff1313"],[110,"#d90000"],[120,"#a00000"],[130,"#7e004d"],[140,"#a9008e"],[150,"#c000d5"],[160,"#ed00f2"],[180,"#ff72ff"],[200,"#ffb1ff"],[220,"#ffcfff"],[240,"#fff0ff"]],thresholds:true},snow:{name:'Neige · 1 h',vars:['snowfall'],unit:'cm',palette:[[0,'#dbe6ea'],[.1,'#b6e4f2'],[1,'#7abce7'],[3,'#527bd3'],[6,'#6852b8'],[12,'#963d9d']]},cape:{name:'CAPE',vars:['cape'],unit:'J/kg',palette:[[0,'#e1eee9'],[250,'#a7d7a1'],[500,'#e2d873'],[1000,'#efae58'],[2000,'#df6353'],[3500,'#8c399b']]}};
 const $=id=>document.getElementById(id);
 const Z={europe:{b:[28,-65,72,48],nx:20,ny:15},france:{b:[40,-7,53,13],nx:20,ny:15},nice:{b:[43.3,6.35,44.55,8.05],nx:21,ny:14}};
-const M={era5:{name:'ERA5 · 25 km',from:'1940-01-01',archive:true},era5_land:{name:'ERA5-Land · 9 km',from:'1950-01-01',archive:true},ecmwf_ifs:{name:'IFS HRES · 9 km',from:'2017-01-01'},gfs_global:{name:'GFS · 13 km',from:'2021-03-23'},meteofrance_arpege_europe:{name:'ARPEGE Europe · 10 km',from:'2022-11-13'},meteofrance_arome_france:{name:'AROME · 2,5 km',from:'2024-01-02'},meteofrance_arome_france_hd:{name:'AROME HD · 1,3–1,5 km',from:'2022-11-13'}};
+const M={era5:{name:'ERA5 · 25 km',from:'1940-01-01',archive:true},era5_land:{name:'ERA5-Land · 0,1°',from:'1950-01-01',archive:true},ecmwf_ifs:{name:'IFS HRES · 9 km',from:'2017-01-01'},gfs_global:{name:'GFS · 13 km',from:'2021-03-23'},meteofrance_arpege_europe:{name:'ARPEGE Europe · 0,1°',from:'2022-11-13'},meteofrance_arome_france:{name:'AROME · 2,5 km',from:'2024-01-02'},meteofrance_arome_france_hd:{name:'AROME HD · 1,3–1,5 km',from:'2022-11-13'}};
 let zone='nice',compare=new URLSearchParams(location.search).get('mode')==='compare',result=null,controller=null,serial=0,timer=null,geos=[],cache=new Map();
-const yesterday=new Date(Date.now()-86400000).toISOString().slice(0,10);
-$('dateA').value='2023-10-20';$('dateB').value='2024-10-17';for(let id of ['dateA','dateB']){$(id).max=yesterday;$(id).min='1940-01-01'}
+const archiveYesterday=()=>new Date(Date.now()-86400000).toISOString().slice(0,10);
+$('dateA').value='2023-10-20';$('dateB').value='2024-10-17';
+function archiveName(model,k){
+ return model==='gfs_global'&&['z500','t850'].includes(k)?'GFS · 0,25° (~25 km)':M[model].name;
+}
+function archiveLimits(){
+ for(const side of ['A','B']){
+  const model=$('model'+side).value,m=M[model],date=$('date'+side);
+  for(const option of $('model'+side).options)option.text=archiveName(option.value,$('field').value);
+  date.min=m.from;
+  date.max=archiveYesterday();
+  const issue=archiveSupport(model,$('field').value);
+  $('source'+side).textContent=(m.archive?'Réanalyse':'Prévision historique')+' · depuis le '+m.from+
+   (m.archive?' · délai indicatif de 5 jours':'')+(issue?' · '+issue:'');
+ }
+}
 for(let [k,f] of Object.entries(fields)){let o=new Option(f.name.replace(' + pression mer',''),k);$('field').append(o)}$('field').value='rain';
 
 // ── 02 · Modes archives et comparaison ──
@@ -20,8 +34,8 @@ function setMode(v){
   if((id==='comparison')===v)$(id).setAttribute('aria-current','page');
   else $(id).removeAttribute('aria-current')
  }
- document.title='Météo Atlas · '+(v?'Comparaison':'Archives');$('displayGroup').hidden=!v;$('labelA').textContent=v?'Situation A':'Date et modèle';$('groupA').classList.toggle('full',!v);$('field').parentElement.classList.toggle('full',!v);$('archives').classList.toggle('active',!v);$('comparison').classList.toggle('active',v);$('groupB').hidden=!v;$('display').disabled=!v;$('load').textContent=v?'Télécharger et comparer':'Télécharger la journée';invalidate()}
-function invalidate(){resetArchiveZoom();$('archiveDesktopEmpty').hidden=false;serial++;controller?.abort();stop();result=null;$('results').hidden=true;$('load').disabled=false;$('status').textContent='';$('status').classList.remove('error');$('alternatives').hidden=true;$('alternatives').replaceChildren()}
+ document.title='Météo Atlas · '+(v?'Comparaison':'Archives');$('displayGroup').hidden=!v;$('labelA').textContent=v?'Situation A':'Date et modèle';$('groupA').classList.toggle('full',!v);$('field').parentElement.classList.toggle('full',!v);$('archives').classList.toggle('active',!v);$('comparison').classList.toggle('active',v);$('groupB').hidden=!v;$('display').disabled=!v;invalidate()}
+function invalidate(){resetArchiveZoom();$('archiveDesktopEmpty').hidden=false;serial++;controller?.abort();controller=null;stop();result=null;$('results').hidden=true;archiveLoadButton(false);archiveLimits();$('status').textContent='';$('status').classList.remove('error');$('alternatives').hidden=true;$('alternatives').replaceChildren()}
 function modelChoices(){for(let id of ['modelA','modelB']){let el=$(id),old=el.value;el.replaceChildren();for(let [k,m] of Object.entries(M)){if(zone==='europe'&&k.startsWith('meteofrance'))continue;el.append(new Option(m.name,k))}el.value=[...el.options].some(o=>o.value===old)?old:zone==='nice'?'meteofrance_arpege_europe':'era5'}if(zone==='nice'&&$('modelB').value===$('modelA').value)$('modelB').value='era5'}
 function switchArchive(v){
  if(v===compare){window.scrollTo(0,0);return}
@@ -39,7 +53,20 @@ function gridPoints(z){let a=[];for(let j=0;j<z.ny;j++)for(let i=0;i<z.nx;i++)a.
 function dataKey(k){return fields[k].vars[0]}
 // Read the actual field, preserving missing values and exact UTC timestamps.
 function parseArchiveRow(row,variable,model,times,factor){
- let h=row.hourly||{},v=h[variable]||h[variable+'_'+model]||[],by=new Map((h.time||[]).map((t,i)=>[typeof t==='number'?t:/^\d+$/.test(t)?Number(t):Date.parse(/Z$|[+-]\d\d:\d\d$/.test(t)?t:t+'Z')/1000,v[i]]));
+ const h=row?.hourly,key=h?.[variable]!==undefined?variable:variable+'_'+model,v=h?.[key];
+ if(!Array.isArray(h?.time)||!h.time.length||!Array.isArray(v)||v.length!==h.time.length)throw Error('Série horaire incomplète');
+ const unit=row.hourly_units?.[key],expected={
+  temperature_2m:'°C',temperature_850hPa:'°C',pressure_msl:'hPa',geopotential_height_500hPa:'m',
+  wind_gusts_10m:'km/h',precipitation:'mm',snowfall:'cm',cloud_cover:'%',cape:'J/kg'
+ }[variable];
+ if(unit&&expected&&unit!==expected&&v.some(Number.isFinite))throw Error('Unité inattendue pour '+variable);
+ const by=new Map();
+ for(const [i,t] of h.time.entries()){
+  const epoch=typeof t==='number'?t:/^\d+$/.test(t)?Number(t):Date.parse(/Z$|[+-]\d\d:\d\d$/.test(t)?t:t+'Z')/1000;
+  if(!times.includes(epoch)||by.has(epoch))throw Error('Heure UTC invalide ou dupliquée');
+  if(v[i]!==null&&!Number.isFinite(v[i]))throw Error('Valeur d’archive invalide');
+  by.set(epoch,v[i]);
+ }
  return times.map(t=>{let x=by.get(t);return Number.isFinite(x)?x*factor:null})
 }
 function archiveUrl(model,date,pts,variable){
@@ -49,6 +76,21 @@ function archiveUrl(model,date,pts,variable){
 // Preserve completed batches and pace requests according to their location count.
 const archiveBatchCache=new Map(),archiveQuota=[];
 const archiveQuotaWindow=65000,archiveQuotaBudget=540;
+const archiveQuotaKey='meteo-atlas-archive-quota';
+let archiveRetryAt=0;
+// Un rechargement dans le même onglet ne réinitialise pas le débit consommé.
+try{
+ const saved=JSON.parse(sessionStorage.getItem(archiveQuotaKey));
+ if(Array.isArray(saved?.rows)){
+  const now=Date.now();
+  archiveQuota.push(...saved.rows.filter(x=>x&&Number.isInteger(x.count)&&x.count>0&&x.count<=archiveQuotaBudget&&
+   Number.isFinite(x.at)&&x.at<=now&&now-x.at<archiveQuotaWindow));
+  if(Number.isFinite(saved.retryAt))archiveRetryAt=saved.retryAt;
+ }
+}catch{}
+function archiveRememberQuota(){
+ try{sessionStorage.setItem(archiveQuotaKey,JSON.stringify({rows:archiveQuota,retryAt:archiveRetryAt}))}catch{}
+}
 function archiveSleep(ms,signal){
  return new Promise((resolve,reject)=>{
   if(signal.aborted){reject(new DOMException('Aborted','AbortError'));return}
@@ -65,65 +107,118 @@ async function archiveReserve(count,signal,onWait){
  while(true){
   if(signal.aborted)throw new DOMException('Aborted','AbortError');
   let now=Date.now();
+  if(archiveRetryAt>now){
+   if(archiveRetryAt-now>120000)throw Error('Quota Open-Meteo atteint. Réessayez ultérieurement.');
+   await archiveWait(archiveRetryAt-now,signal,onWait,'Limite Open-Meteo atteinte');
+   continue;
+  }
   while(archiveQuota.length&&now-archiveQuota[0].at>=archiveQuotaWindow)archiveQuota.shift();
-  if(archiveQuota.reduce((sum,x)=>sum+x.count,0)+count<=archiveQuotaBudget){archiveQuota.push({at:now,count});return}
+  if(archiveQuota.reduce((sum,x)=>sum+x.count,0)+count<=archiveQuotaBudget){archiveQuota.push({at:now,count});archiveRememberQuota();return}
   await archiveWait(Math.max(100,archiveQuota[0].at+archiveQuotaWindow-now),signal,onWait,'Quota API : téléchargement en pause')
  }
 }
 async function archiveBatch(model,date,pts,variable,times,factor,signal,onWait){
  let url=archiveUrl(model,date,pts,variable),cached=archiveBatchCache.get(url);
+ if(signal.aborted)throw new DOMException('Aborted','AbortError');
  if(cached&&Date.now()-cached.at<3600000)return cached.rows;
  for(let attempt=0;;attempt++){
   await archiveReserve(pts.length,signal,onWait);
-  let response=await fetch(url,{signal}),raw;
-  try{raw=await response.json()}catch(e){if(signal.aborted)throw e;raw={}}
-  let reason=String(raw.reason||'HTTP '+response.status);
-  if(!response.ok||raw.error){
+  const request=new AbortController(),cancel=()=>request.abort();
+  if(signal.aborted)throw new DOMException('Aborted','AbortError');
+  signal.addEventListener('abort',cancel,{once:true});
+  const timeout=setTimeout(cancel,30000);
+  let response,raw;
+  try{
+   response=await fetch(url,{signal:request.signal});
+   try{raw=await response.json()}catch(e){if(response.ok)throw e;raw={}}
+  }catch(e){
+   if(signal.aborted)throw e;
+   if(request.signal.aborted)throw Error('Le fournisseur tarde à répondre');
+   throw Error('Téléchargement interrompu ou réponse illisible');
+  }finally{clearTimeout(timeout);signal.removeEventListener('abort',cancel)}
+  if(signal.aborted)throw new DOMException('Aborted','AbortError');
+  let reason=String(raw?.reason||'HTTP '+response.status);
+  if(!response.ok||raw?.error){
    if(/daily|hourly|monthly|per day|per hour/i.test(reason)&&/limit|quota/i.test(reason))throw Error('Quota horaire ou journalier Open-Meteo atteint. Les données déjà chargées sont conservées dans cette session.');
    if(response.status===429||/minutely|rate limit|too many requests/i.test(reason)){
-    if(attempt>=2)throw Error('Quota Open-Meteo toujours atteint après deux tentatives. Les lots déjà téléchargés sont conservés dans cette session.');
-    let retry=response.headers.get('Retry-After'),delay=retry?(Number.isFinite(Number(retry))?Number(retry)*1000:Date.parse(retry)-Date.now()):0;
-    if(Number.isFinite(delay)&&delay>120000)throw Error('Quota Open-Meteo atteint. Réessayez ultérieurement.');
-    await archiveWait(Math.max(65000,Number.isFinite(delay)?delay:0),signal,onWait,'Limite Open-Meteo atteinte');
+    const retry=response.headers.get('Retry-After'),delay=retry?(Number.isFinite(Number(retry))?Number(retry)*1000:Date.parse(retry)-Date.now()):0;
+    archiveRetryAt=Date.now()+Math.max(archiveQuotaWindow,Number.isFinite(delay)?delay:0);
+    archiveRememberQuota();
+    if(attempt>=2)throw Error('Quota Open-Meteo toujours atteint après deux relances. Les lots déjà téléchargés sont conservés dans cette session.');
     continue
    }
    throw Error(reason)
   }
   let rows=Array.isArray(raw)?raw:[raw];if(rows.length!==pts.length)throw Error('Réponse incomplète du fournisseur');
-  let parsed=rows.map(row=>parseArchiveRow(row,variable,model,times,factor));
-  archiveBatchCache.set(url,{at:Date.now(),rows:parsed});while(archiveBatchCache.size>100)archiveBatchCache.delete(archiveBatchCache.keys().next().value);
+  const parsed=rows.map((row,i)=>{
+   if(row?.location_id!==undefined&&row.location_id!==i)throw Error('Ordre des points incohérent');
+   return parseArchiveRow(row,variable,model,times,factor);
+  });
+  if(times.every((_,i)=>parsed.some(row=>Number.isFinite(row[i]))))archiveBatchCache.set(url,{at:Date.now(),rows:parsed});
+  while(archiveBatchCache.size>100)archiveBatchCache.delete(archiveBatchCache.keys().next().value);
   return parsed
  }
 }
 // Retain completed grids across reloads, within a bounded local cache.
-const archiveStoreKey='meteo-atlas-archives-v45';
-function archiveReadStore(){try{return JSON.parse(localStorage.getItem(archiveStoreKey)||'[]')}catch(e){return []}}
+const archiveStoreKey='meteo-atlas-archives-v46';
+function archiveReadStore(){try{const rows=JSON.parse(localStorage.getItem(archiveStoreKey)||'[]');return Array.isArray(rows)?rows.filter(r=>r&&Number.isFinite(r.at)&&r.at<=Date.now()):[]}catch(e){return []}}
 function archiveStored(key){try{let hit=archiveReadStore().find(x=>x.key===key&&Date.now()-x.at<86400000);return hit?.data||null}catch(e){return null}}
 function archiveSave(key,data){try{let rows=archiveReadStore().filter(x=>x.key!==key&&Date.now()-x.at<86400000);rows.push({key,at:Date.now(),data});localStorage.setItem(archiveStoreKey,JSON.stringify(rows.slice(-8)))}catch(e){}}
 
 function sourceError(msg,model,date,k,side){let e=Error(msg);e.archiveUnavailable=true;e.model=model;e.date=date;e.field=k;e.side=side;return e}
-async function retrieve(model,date,z,k,signal,onProgress,side,onWait){
- let m=M[model],f=fields[k],key=[model,date,z.b.join(','),z.nx,z.ny,k].join('|');if(cache.has(key))return cache.get(key);let saved=archiveStored(key);if(saved)return saved;
+function archiveSupport(model,k){
+ if(model==='meteofrance_arome_france_hd'&&['z500','t850'].includes(k))return 'AROME HD ne fournit pas les champs de pression 500/850 hPa';
+ if(model==='era5_land'&&['z500','t850','pressure','cape','rain','snow','cloud'].includes(k))return 'Ce champ ne relève pas des archives ERA5-Land sur Open-Meteo';
+ if(model==='era5'&&['z500','t850','cape'].includes(k))return 'Ce champ ne relève pas des archives ERA5 sur Open-Meteo';
+ return '';
+}
+function validateSource(model,date,k,side){
+ const m=M[model];
+ if(!m||!fields[k]||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>archiveYesterday())throw Error('Choisis une date passée');
  if(date<m.from)throw sourceError(m.name+' est archivé à partir du '+m.from,model,date,k,side);
- if(!date||date>yesterday)throw Error('Choisis une date passée');
- if(model==='meteofrance_arome_france_hd'&&['z500','t850'].includes(k))throw sourceError('AROME HD ne fournit pas les champs de pression 500/850 hPa',model,date,k,side);
- if(model==='era5_land'&&['z500','t850','pressure','cape'].includes(k))throw sourceError('Ce champ atmosphérique ne relève pas d’ERA5-Land',model,date,k,side);
- let pts=gridPoints(z),series=[],variable=dataKey(k),times=Array.from({length:24},(_,i)=>Date.parse(date+'T00:00:00Z')/1000+i*3600);
- // Test representative points before spending hundreds of API calls.
- let sample=[pts[Math.floor(z.ny/2)*z.nx+Math.floor(z.nx/2)],pts[Math.floor(z.ny*.25)*z.nx+Math.floor(z.nx*.75)],pts[Math.floor(z.ny*.75)*z.nx+Math.floor(z.nx*.25)]];
+ const issue=archiveSupport(model,k);
+ if(issue)throw sourceError(issue,model,date,k,side);
+}
+function archiveGridValid(d,model,date,z,k){
+ return d?.model===model&&d.date===date&&d.variable===dataKey(k)&&d.z?.nx===z.nx&&d.z.ny===z.ny&&
+  JSON.stringify(d.z.b)===JSON.stringify(z.b)&&Array.isArray(d.series)&&d.series.length===z.nx*z.ny&&
+  d.series.every(row=>Array.isArray(row)&&row.length===24&&row.every(x=>x===null||Number.isFinite(x)))&&
+  d.series.some(row=>row.some(Number.isFinite));
+}
+async function retrieve(model,date,z,k,signal,onProgress,side,onWait){
+ validateSource(model,date,k,side);
+ const m=M[model],f=fields[k],key=[model,date,z.b.join(','),z.nx,z.ny,k].join('|');
+ const cached=cache.get(key);
+ if(cached&&Date.now()-cached.at<86400000)return cached.data;
+ const saved=archiveStored(key);
+ if(archiveGridValid(saved,model,date,z,k))return saved;
+ const pts=gridPoints(z),series=new Array(pts.length),variable=dataKey(k);
+ const times=Array.from({length:24},(_,i)=>Date.parse(date+'T00:00:00Z')/1000+i*3600);
+ // Réutiliser les points de la sonde, en conservant l’ordre nord-sud de la grille.
+ const sample=[.5,.25,.75].map(y=>Math.floor(z.ny*y)*z.nx+Math.floor(z.nx*(1-y)));
  onProgress(0,pts.length);
- let probe=await archiveBatch(model,date,sample,variable,times,f.factor||1,signal,onWait);
- if(!probe.some(a=>a.some(Number.isFinite)))throw sourceError(m.name+' : aucune valeur de '+f.name.replace(' + pression mer','')+' le '+date+' aux points testés. Le fournisseur ne dispose pas de ce champ pour ces points et cette date.',model,date,k,side);
- for(let start=0;start<pts.length;start+=60){let p=pts.slice(start,start+60);
-  series.push(...await archiveBatch(model,date,p,variable,times,f.factor||1,signal,onWait));onProgress(series.length,pts.length)
+ const probe=await archiveBatch(model,date,sample.map(i=>pts[i]),variable,times,f.factor||1,signal,onWait);
+ if(!probe.some(a=>a.some(Number.isFinite)))throw sourceError(m.name+' · aucune valeur de '+f.name.replace(' + pression mer','')+' le '+date+' aux points testés.',model,date,k,side);
+ sample.forEach((i,j)=>series[i]=probe[j]);
+ const remaining=pts.map((_,i)=>i).filter(i=>!series[i]);
+ for(let start=0;start<remaining.length;start+=60){
+  const indices=remaining.slice(start,start+60);
+  const rows=await archiveBatch(model,date,indices.map(i=>pts[i]),variable,times,f.factor||1,signal,onWait);
+  indices.forEach((i,j)=>series[i]=rows[j]);
+  onProgress(sample.length+start+indices.length,pts.length);
  }
- if(!series.some(a=>a.some(Number.isFinite)))throw sourceError(m.name+' : aucune valeur dans la grille',model,date,k,side);
- let d={model,date,z,series,variable};cache.set(key,d);archiveSave(key,d);while(cache.size>8)cache.delete(cache.keys().next().value);return d
+ const d={model,date,z,series,variable};
+ if(!archiveGridValid(d,model,date,z,k))throw sourceError(m.name+' · grille invalide',model,date,k,side);
+ if(times.every((_,i)=>series.some(row=>Number.isFinite(row[i])))){
+  cache.set(key,{at:Date.now(),data:d});archiveSave(key,d);
+ }
+ while(cache.size>8)cache.delete(cache.keys().next().value);
+ return d;
 }
 
 // ── 04 · Téléchargement et erreurs de disponibilité ──
 function suggestSources(e){
- let box=$('alternatives'),select=$(e.side==='B'?'modelB':'modelA'),candidates=['meteofrance_arpege_europe','meteofrance_arome_france','era5','meteofrance_arome_france_hd'].filter(k=>k!==e.model&&e.date>=M[k].from&&[...select.options].some(o=>o.value===k)&&!(k==='meteofrance_arome_france_hd'&&['z500','t850'].includes(e.field)));
+ let box=$('alternatives'),select=$(e.side==='B'?'modelB':'modelA'),candidates=['meteofrance_arpege_europe','meteofrance_arome_france','era5','meteofrance_arome_france_hd'].filter(k=>k!==e.model&&e.date>=M[k].from&&[...select.options].some(o=>o.value===k)&&!archiveSupport(k,e.field));
  let text=document.createElement('p');text.textContent='Conserver la date et essayer une autre source :';box.append(text);
  for(let k of candidates){let b=document.createElement('button');b.type='button';b.textContent='Essayer '+M[k].name;b.onclick=()=>{select.value=k;$('load').click()};box.append(b)}
  if(e.model==='meteofrance_arome_france_hd'&&e.field==='rain'&&e.date<'2024-10-17'){
@@ -132,12 +227,38 @@ function suggestSources(e){
  box.hidden=false
 }
 function stop(){if(timer)clearInterval(timer);timer=null;$('play').setAttribute('aria-pressed','false');$('play').setAttribute('aria-label','Animer')}
-$('load').onclick=async()=>{invalidate();let n=serial;controller=new AbortController();let signal=controller.signal,k=$('field').value,z=Z[zone];$('load').disabled=true;try{
- let onWait=message=>{if(n===serial)$('status').textContent=message};
- let a=await retrieve($('modelA').value,$('dateA').value,z,k,signal,(i,total)=>{if(n===serial)$('status').textContent=i?'Téléchargement A · '+i+'/'+total+' points':'Vérification de la disponibilité A…'},'A',onWait);
- let b=compare?await retrieve($('modelB').value,$('dateB').value,z,k,signal,(i,total)=>{if(n===serial)$('status').textContent=i?'Téléchargement B · '+i+'/'+total+' points':'Vérification de la disponibilité B…'},'B',onWait):null;
- if(n!==serial)return;result={a,b,k,z};$('results').hidden=false;$('archiveDesktopEmpty').hidden=true;$('status').textContent='Données chargées · '+(z.nx*z.ny)+' points par situation';draw();
- }catch(e){if(n!==serial||signal.aborted)return;$('status').textContent='Impossible de charger : '+e.message;$('status').classList.add('error');if(e.archiveUnavailable)suggestSources(e)}finally{if(n===serial)$('load').disabled=false}};
+function archiveLoadButton(busy){
+ $('load').textContent=busy?'Annuler le téléchargement':compare?'Télécharger et comparer':'Télécharger la journée';
+}
+$('load').onclick=async()=>{
+ if(controller){invalidate();$('status').textContent='Téléchargement annulé.';return}
+ invalidate();
+ const n=serial,k=$('field').value,z=Z[zone];
+ controller=new AbortController();
+ const signal=controller.signal;
+ archiveLoadButton(true);
+ try{
+  const args=side=>[$('model'+side).value,$('date'+side).value];
+  // Une situation B incompatible doit être signalée avant de consommer le quota pour A.
+  validateSource(...args('A'),k,'A');
+  if(compare)validateSource(...args('B'),k,'B');
+  const get=side=>retrieve(...args(side),z,k,signal,(i,total)=>{
+   if(n===serial)$('status').textContent=i?'Téléchargement '+side+' · '+i+'/'+total+' points':'Vérification de la disponibilité '+side+'…'
+  },side,message=>{if(n===serial)$('status').textContent=message});
+  const a=await get('A');
+  if(n!==serial)return;
+  const b=compare?await get('B'):null;
+  if(n!==serial)return;
+  result={a,b,k,z};$('results').hidden=false;$('archiveDesktopEmpty').hidden=true;
+  $('status').textContent='Données chargées · '+(z.nx*z.ny)+' points par situation';draw();
+ }catch(e){
+  if(n!==serial||signal.aborted)return;
+  $('status').textContent='Impossible de charger · '+e.message;$('status').classList.add('error');
+  if(e.archiveUnavailable)suggestSources(e);
+ }finally{
+  if(n===serial){controller=null;archiveLoadButton(false)}
+ }
+};
 
 // ── 05 · Couleurs, interpolation et projections ──
 const rgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
@@ -195,13 +316,21 @@ function raster(canvas,vals,z,p,step){let box=localArchive()&&archiveView?archiv
 }
 function draw(){if(!result)return;updateArchiveZoom();let bounds=result.z.b;let aspect=(bounds[3]-bounds[1])*RAD/(merc(bounds[2])-merc(bounds[0]));$('results').style.setProperty('--archive-map-ratio',String(Math.min(3,aspect)));let {a,b,k,z}=result,f=fields[k],i=Number($('hour').value),v=a.series.map(s=>s[i]),u=b?.series.map(s=>s[i]),mode=b?$('display').value:'single',p=f.palette,step=f.thresholds||f.discrete;
  $('title').textContent=f.name.replace(' + pression mer','');$('hourText').textContent=String(i).padStart(2,'0')+':00 UTC';$('maps').classList.toggle('dual',mode==='side');$('boxB').hidden=mode!=='side';$('swipeControl').hidden=mode!=='swipe';$('swipeCanvas').hidden=mode!=='swipe';$('swipeLine').hidden=mode!=='swipe';
- $('stampA').textContent='A · '+a.date+' · '+M[a.model].name;$('stampB').textContent=b?'B · '+b.date+' · '+M[b.model].name:'';
+ $('stampA').textContent='A · '+a.date+' · '+archiveName(a.model,k);$('stampB').textContent=b?'B · '+b.date+' · '+archiveName(b.model,k):'';
  if(mode==='diff'){v=v.map((x,j)=>Number.isFinite(x)&&Number.isFinite(u[j])?u[j]-x:null);let finite=v.filter(Number.isFinite),lim=Math.max(.1,...finite.map(Math.abs));p=[[-lim,'#2764a4'],[-lim/2,'#83b5df'],[0,'#f3f3f3'],[lim/2,'#eaa38c'],[lim,'#bd3038']];step=false;$('stampA').textContent='B − A · '+f.unit}
  raster($('canvasA'),v,z,p,step);
  if(mode==='side')raster($('canvasB'),u,z,p,step);
  if(mode==='swipe'){raster($('swipeCanvas'),u,z,p,step);$('stampA').textContent='A '+a.date+' / B '+b.date;swipe()}
- $('legend').style.background='linear-gradient(to right,'+p.map(q=>q[1]).join(',')+')';let vals=[p[0][0],p[Math.floor(p.length/2)][0],p.at(-1)[0]];$('ticks').replaceChildren(...vals.map(v=>{let e=document.createElement('span');e.textContent=Number(v.toFixed(2))+' '+f.unit;return e}));
- $('details').textContent='Échantillonnage '+z.nx+' × '+z.ny+' · maille d’affichage '+((z.b[2]-z.b[0])*111.2/(z.ny-1)).toFixed(1)+' km N–S · gris : données absentes. '+(mode==='diff'?'Écart calculé sur les mêmes coordonnées et la même heure UTC.':'Prévisions historiques ou réanalyse, selon la source sélectionnée.')+(localArchive()?' Zoom graphique uniquement : la résolution météo ne change pas.':'')
+ const colors=step?p.map((q,j)=>q[1]+' '+100*j/p.length+'% '+100*(j+1)/p.length+'%'):p.map(q=>q[1]);
+ $('legend').style.background='linear-gradient(to right,'+colors.join(',')+')';let vals=[p[0][0],p[Math.floor(p.length/2)][0],p.at(-1)[0]];$('ticks').replaceChildren(...vals.map(v=>{let e=document.createElement('span');e.textContent=Number(v.toFixed(2))+' '+f.unit;return e}));
+ const description=(side,d)=>side+' · '+d.date+' · '+archiveName(d.model,k)+' ('+(M[d.model].archive?'réanalyse':'prévision historique')+')';
+ const coverage=(side,vals)=>side+' · '+vals.filter(Number.isFinite).length+'/'+vals.length+' points disponibles';
+ $('details').textContent=description('A',a)+(b?' / '+description('B',b):'')+'. '+
+  coverage(mode==='diff'?'B − A':'A',v)+(u&&mode!=='diff'?' / '+coverage('B',u):'')+'. '+
+  (['rain','snow','gust'].includes(k)?(k==='gust'?'Maximum':'Cumul')+' de l’heure terminée à '+$('hourText').textContent+'. ':'')+
+  'Échantillonnage '+z.nx+' × '+z.ny+' · maille d’affichage '+((z.b[2]-z.b[0])*111.2/(z.ny-1)).toFixed(1)+' km N–S · gris pour les données absentes.'+
+  (mode==='diff'?' Écart aux mêmes coordonnées et à la même heure UTC.':'')+
+  (localArchive()?' Zoom graphique sans changement de résolution météo.':'');
 }
 
 // ── 08 · Interaction et initialisation ──
@@ -209,4 +338,5 @@ function swipe(){let v=Number($('swipe').value);$('swipeCanvas').style.clipPath=
 $('swipe').oninput=swipe;$('hour').oninput=()=>{stop();draw()};$('prev').onclick=()=>{stop();$('hour').value=Math.max(0,Number($('hour').value)-1);draw()};$('next').onclick=()=>{stop();$('hour').value=Math.min(23,Number($('hour').value)+1);draw()};$('play').onclick=()=>{if(timer){stop();return}$('play').setAttribute('aria-pressed','true');$('play').setAttribute('aria-label','Mettre en pause');timer=setInterval(()=>{$('hour').value=(Number($('hour').value)+1)%24;draw()},700)};
 Promise.allSettled(['https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson','https://raw.githubusercontent.com/gregoiredavid/france-geojson/master/departements-version-simplifiee.geojson'].map(async url=>{let r=await fetch(url);if(!r.ok)throw Error('Géographie');return r.json()})).then(rows=>{geos=rows.filter(x=>x.status==='fulfilled').map(x=>x.value);if(result)draw()});
 document.addEventListener('keydown',e=>{if(!matchMedia('(min-width:1050px) and (hover:hover) and (pointer:fine)').matches||!result||e.ctrlKey||e.metaKey||e.altKey||e.repeat||e.target.closest?.('input,select,textarea,button,a,[contenteditable="true"]'))return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();$(e.key==='ArrowLeft'?'prev':'next').click()}else if(e.code==='Space'){e.preventDefault();$('play').click()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else archiveLimits()});
 modelChoices();setMode(compare);

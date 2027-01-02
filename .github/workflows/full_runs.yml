@@ -2,15 +2,18 @@ name: Horizons complets - runs automatiques
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - scripts/full_runs.py
       - .github/workflows/full_runs.yml
   schedule:
     - cron: '45 3,9,15,21 * * *'
+    - cron: '45 5,11,17,23 * * *'
 permissions:
   contents: write
 jobs:
   forecast:
+    if: github.repository == 'Geounice/meteo-atlas' && github.ref == 'refs/heads/main'
     name: ${{ matrix.model }} ${{ matrix.cycle }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -37,7 +40,9 @@ jobs:
       - name: Verify IFS precipitation intervals and missing grid cells
         if: matrix.model == 'ifs'
         run: python -m unittest discover -s scripts -p 'test_ifs_precipitation.py' -b
-      - run: python scripts/full_runs.py "${{ matrix.model }}" "${{ matrix.cycle }}"
+      - name: Importer le cycle (rattrapage limité à Météo-France)
+        if: github.event.schedule != '45 5,11,17,23 * * *' || contains(fromJSON('["hd","arome","arpege"]'), matrix.model)
+        run: python scripts/full_runs.py "${{ matrix.model }}" "${{ matrix.cycle }}"
       - name: Publish only a validated run
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,10 +50,12 @@ jobs:
           CYCLE: ${{ matrix.cycle }}
         run: |
           if [ ! -f output/manifest.json ]; then echo "No newer valid run"; exit 0; fi
+          BRANCH="runs-$MODEL-$CYCLE"
+          EXPECTED=$(python scripts/publication_guard.py "$BRANCH")
+          REF="refs/heads/$BRANCH"
           cd output
           du -sh .
           test -z "$(find . -type f -size +95M -print -quit)"
-          BRANCH="runs-$MODEL-$CYCLE"
           git init -b "$BRANCH"
           git config user.name "Meteo Atlas Bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -56,4 +63,4 @@ jobs:
           git add -- .
           git commit -qm "Publish $MODEL $CYCLE UTC"
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force origin "$BRANCH"
+          git push --force-with-lease="$REF:$EXPECTED" origin "HEAD:$REF"

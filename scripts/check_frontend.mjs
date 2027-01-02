@@ -89,7 +89,8 @@ async function validateFrontend(files) {
   const run=Math.floor((Date.now()/1000-21600)/86400)*86400;
   const grid={b:[40,1,40.1,1.1],nx:2,ny:2};
   const catalog=(run,fields)=>({version:1,model:'ifs',run,zones:{france:{grid,fields}}});
-  const entry=(k,steps)=>({keys:[k],leads:steps.map(([h,hours])=>({h,hours,path:k+'/'+h}))});
+  const leadPath=(stamp,k,h)=>stamp+'/france/'+k+'/'+String(h).padStart(3,'0')+'.bin.gz';
+  const entry=(k,steps,stamp=run)=>({keys:[k],leads:steps.map(([h,hours])=>({h,hours,path:leadPath(stamp,k,h)}))});
   const main=catalog(run,{rain:entry('rain',[[3,3],[9,3],[15,3],[144,3],[150,6],[156,3]]),snowwe:entry('snowwe',[[3,3],[9,6]])});
   const phase=catalog(run,{ptype:entry('ptype',[[3],[12]])});
   const manifests={'runs-ifs-long':main,'phase-ifs-long':phase};
@@ -108,8 +109,8 @@ async function validateFrontend(files) {
   const signal=new AbortController().signal,loadRain=()=>maps.loadCatalog('ifs','france','rain',signal);
   const map=await loadRain();
   assert(map.frames.length===360&&map.frames.every((r,i)=>r.h===i+1),'IFS slider skipped hours');
-  assert([10,11,12,72,78,156].every(h=>map.frames[h-1].missing)&&map.frames[12].path==='rain/15','Wrong or overlapping IFS interval');
-  assert(map.frames[143].divisor===3&&map.frames[144].divisor===6&&map.frames[149].path==='rain/150','IFS 3 h to 6 h transition');
+  assert([10,11,12,72,78,156].every(h=>map.frames[h-1].missing)&&map.frames[12].path===leadPath(run,'rain',15),'Wrong or overlapping IFS interval');
+  assert(map.frames[143].divisor===3&&map.frames[144].divisor===6&&map.frames[149].path===leadPath(run,'rain',150),'IFS 3 h to 6 h transition');
   const gap=await maps.fetchLead(map,11,signal);
   assert(gap[0].every(v=>v===null)&&requests===0&&!map.frames[11].phaseLead,'Missing lead fetched or replaced');
   const [total,we,ptype]=await maps.fetchLead(map,2,signal);
@@ -119,7 +120,7 @@ async function validateFrontend(files) {
   assert(!(await loadRain()).frames[2].phaseLead,'Stale phase run');
   phase.run=run;phase.zones.france.grid={...grid,nx:3};
   assert(!(await loadRain()).frames[2].phaseLead,'Mismatched phase grid');
-  manifests['runs-ifs-short']=catalog(run+21600,{rain:entry('rain',[[3,3],[90,3]])});
+  manifests['runs-ifs-short']=catalog(run+21600,{rain:entry('rain',[[3,3],[90,3]],run+21600)});
   const combined=await loadRain();
   assert(combined.frames[89].h===90&&combined.frames[90].extension&&combined.frames[90].h===97&&combined.frames.length===354,'Short to long run handoff');
   assert(maps.composeRunTimeline([main],'gfs','france','rain').rows.length===6,'Unexpected non-IFS padding');

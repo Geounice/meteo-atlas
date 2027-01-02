@@ -2,20 +2,23 @@ name: Actualiser les modèles natifs
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - scripts/native_models.py
       - .github/workflows/native_models.yml
   schedule:
     - cron: '15 3,9,15,21 * * *'
+    - cron: '25 5,11,17,23 * * *'
 permissions:
   contents: write
 jobs:
   native:
+    if: github.repository == 'Geounice/meteo-atlas' && github.ref == 'refs/heads/main'
     name: ${{ matrix.model }}
     strategy:
       fail-fast: false
       matrix:
-        model: [arpege, ifs, arome, hd]
+        model: ${{ fromJSON(github.event.schedule == '25 5,11,17,23 * * *' && '["arpege","arome","hd"]' || '["arpege","ifs","arome","hd"]') }}
     concurrency:
       group: native-${{ matrix.model }}
       cancel-in-progress: false
@@ -34,6 +37,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MODEL: ${{ matrix.model }}
         run: |
+          BRANCH="native-$MODEL"
+          EXPECTED=$(python scripts/publication_guard.py "$BRANCH")
+          REF="refs/heads/$BRANCH"
           cd output
           test -n "$(find . -name '*.json' -print -quit)"
           git init -b "native-$MODEL"
@@ -42,4 +48,4 @@ jobs:
           git add -- .
           git commit -m "Actualiser $MODEL"
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force origin "native-$MODEL"
+          git push --force-with-lease="$REF:$EXPECTED" origin "HEAD:$REF"

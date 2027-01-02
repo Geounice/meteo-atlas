@@ -7,6 +7,7 @@ import tempfile
 import time
 import numpy as np
 import requests
+import native_models as nm
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
 
 UTC=dt.timezone.utc
@@ -33,6 +34,13 @@ def key(g):
     s=codes_get(g,"shortName")
     typ=codes_get(g,"typeOfLevel")
     lev=codes_get(g,"level")
+    unit=codes_get(g,"units")
+    if s in ("gh","hgt") and unit not in ("m","gpm"):return None
+    if s in ("t","tmp","2t") and unit!="K":return None
+    if s in ("prmsl","msl") and unit!="Pa":return None
+    if s in ("tcc","tcdc") and (unit not in ("%","(0 - 1)","1","Proportion")
+                                or codes_get(g, "stepType") != "instant"):return None
+    if s in ("10u","10v","u10","v10","u","v","gust","10fg") and unit not in ("m s**-1","m s-1","m/s"):return None
     if s in ("gh","hgt") and typ=="isobaricInhPa" and lev==500:return "z500",1,0
     if s in ("t","tmp") and typ=="isobaricInhPa" and lev==500:return "t500",1,-273.15
     if s in ("t","tmp") and typ=="isobaricInhPa" and lev==850:return "t850",1,-273.15
@@ -42,27 +50,33 @@ def key(g):
     if typ=="heightAboveGround" and lev==10 and s in ("10u","u","u10"):return "u10",1,0
     if typ=="heightAboveGround" and lev==10 and s in ("10v","v","v10"):return "v10",1,0
     if s in ("gust","10fg") and typ in ("surface","heightAboveGround"):return "gust",3.6,0
-    if s in ("tp","apcp") and typ=="surface":
+    if (s in ("tp","apcp") and typ=="surface" and codes_get(g, "stepType")=="accum"
+            and unit in ("m", "kg m**-2", "kg m-2", "mm")):
         try:
             if int(codes_get(g,"endStep"))-int(codes_get(g,"startStep"))==6:return "rain",1,0
         except Exception:pass
     return None
 
-def decode(blob):
+def decode(blob,run=None,hour=None):
     fields={}
     with tempfile.TemporaryFile() as f:
-        f.write(blob); f.seek(0)
+        f.write(blob); nm.check_grib_stream(f)
         while True:
             g=codes_grib_new_from_file(f)
             if g is None:break
             try:
                 k=key(g)
                 if k is None:continue
+                if run is not None:nm.check_time(g,run,hour)
+                if nm.get(g,"gridType") != "regular_ll" or not np.allclose([
+                        nm.get(g,"iDirectionIncrementInDegrees"), nm.get(g,"jDirectionIncrementInDegrees")],
+                        .25, atol=1e-6, rtol=0):
+                    raise ValueError("Unexpected GFS resolution")
                 name,scale,offset=k
                 if name in fields:continue
                 lats=np.round(codes_get_array(g,"latitudes"),4)
                 lons=np.round((codes_get_array(g,"longitudes")+180)%360-180,4)
-                val=codes_get_array(g,"values").astype(float)
+                val=nm.grid_values(g)
                 val[np.abs(val)>1e8]=np.nan
                 if name=="cloud":
                     units=str(codes_get(g,"units"))
@@ -86,6 +100,9 @@ def crop(triple,b):
     if nx<2 or ny<2 or len(val)!=nx*ny:raise ValueError("unexpected grid")
     if not np.allclose([lat.min(),lon.min(),lat.max(),lon.max()],[south,west,north,east]):raise ValueError("incomplete region")
     order=np.lexsort((lon,-lat))
+    if (not np.array_equal(lat[order],np.repeat(np.arange(north,south-.125,-.25),nx))
+            or not np.array_equal(lon[order],np.tile(np.arange(west,east+.125,.25),ny))):
+        raise ValueError("Invalid rectangular 0.25 degree grid")
     values=[round(float(v),2) if np.isfinite(v) else None for v in val[order]]
     return {"b":[float(south),float(west),float(north),float(east)],"nx":nx,"ny":ny},values
 
@@ -96,7 +113,7 @@ def main():
     for lag in (0,6,12,18):
         run=latest-dt.timedelta(hours=lag)
         try:
-            first=decode(download(run,0))
+            first=decode(download(run,0),run,0)
             if not all(k in first for k in ("z500","pressure","t500","t850","t2")):raise ValueError("missing core variables: "+str(first.keys()))
             break
         except Exception as exc:
@@ -107,7 +124,7 @@ def main():
         try:
             if hour:
                 time.sleep(11)
-                decoded=decode(download(run,hour))
+                decoded=decode(download(run,hour),run,hour)
             else:decoded=first
             if not all(k in decoded for k in ("z500","pressure","t500","t850","t2")):raise ValueError("missing core fields")
             tmp={}
@@ -118,6 +135,9 @@ def main():
                     if k not in decoded:result[k]=None;continue
                     other,v=crop(decoded[k],b)
                     if other!=grid:raise ValueError("inconsistent native grids")
+                    if not any(x is not None for x in v):
+                        if k in ("z500","pressure","t500","t850","t2"):raise ValueError("Empty core grid")
+                        v=None
                     result[k]=v
                 tmp[zone]=(grid,result)
             for zone,(grid,result) in tmp.items():
@@ -127,19 +147,25 @@ def main():
                 for k,v in result.items():row["fields"][k].append(v)
             print("GFS",run,hour,list(decoded),flush=True)
         except Exception as exc:print("Missing lead",hour,exc,flush=True)
-    if len(data["europe"]["times"])<17:raise RuntimeError("Too few valid forecast steps; preserve previous publication")
+    if len(data["europe"]["times"]) != len(STEPS):
+        raise RuntimeError("Missing GFS steps, preserving previous publication")
+    published = {}
     out=pathlib.Path("output");out.mkdir(exist_ok=True)
     for zone,row in data.items():
-        if zone=="atlantic":
-            for k in FIELDS:
-                if k in ("t500","u10","v10"):continue
-                keys=["z500","pressure","t500"] if k=="z500" else ["wind","u10","v10"] if k=="wind" else [k]
-                leads=[i for i in range(len(row["times"])) if all(row["fields"][p][i] is not None for p in keys)]
-                if not leads:continue
+        published[zone] = {}
+        for k in FIELDS:
+            if k in ("t500","u10","v10"):continue
+            keys=["z500","pressure","t500"] if k=="z500" else ["wind","u10","v10"] if k=="wind" else [k]
+            leads=[i for i in range(len(row["times"])) if all(row["fields"][p][i] is not None for p in keys)]
+            if not leads:continue
+            published[zone][k] = [row["times"][i] for i in leads]
+            if zone=="atlantic":
                 obj={"run":row["run"],"grid":row["grid"],"resolution":.25,"times":[row["times"][i] for i in leads],"fields":{p:[row["fields"][p][i] for i in leads] for p in keys}}
                 if k=="rain":obj["accumulation_hours"]=6
                 with gzip.open(out/f"gfs-atlantic-{k}.json.gz","wt",compresslevel=5) as f:json.dump(obj,f,separators=(",",":"),allow_nan=False)
-        else:
+        if zone!="atlantic":
             (out/f"gfs-{zone}.json").write_text(json.dumps(row,separators=(",",":"),allow_nan=False))
+
+    nm.write_publication(out, "gfs", run, published)
 
 if __name__=="__main__":main()

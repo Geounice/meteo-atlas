@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, time, timedelta
 import json
 import re
-from urllib.request import Request, urlopen
+from transport import read_url
 
 from isola_lumiplan import Bulletin, PARIS, RUNS, TTL, normalize
 
@@ -295,14 +295,7 @@ def parse_liftradar(summary, details, geo, now):
 
 
 def _fetch(url, media):
-    request = Request(url, headers={"User-Agent": "MeteoAtlas (+https://geounice.github.io/meteo-atlas/)"})
-    with urlopen(request, timeout=12) as response:
-        if response.status != 200 or response.url != url or response.headers.get_content_type() != media:
-            raise ValueError("Bulletin indisponible")
-        body = response.read(1_000_001)
-        if len(body) > 1_000_000:
-            raise ValueError("Bulletin trop volumineux")
-    return body.decode("utf-8")
+    return read_url(url, media, limit=1_000_000, timeout=12).decode("utf-8")
 
 
 def collect(geo, now=None):
@@ -323,16 +316,20 @@ def collect(geo, now=None):
             print("Widget Pra Loup indisponible", type(exc).__name__)
     try:
         summary = json.loads(_fetch(PRALOUP+".json", "application/json"))
-        details = None
         current = _local(now or datetime.now(PARIS))
-        if (not result["bulletinAt"] and time(9, 40) <= current.time() < time(15, 30)
-                and summary.get("lifts_updated_at") and _fresh(_iso(summary["lifts_updated_at"]), current, timedelta(hours=2))):
-            details = json.loads(_fetch(PRALOUP+".details.json", "application/json"))
-        backup = parse_liftradar(summary, details, geo, now or datetime.now(PARIS))
-        if not result["bulletinAt"]:
-            return backup
+        # Le bilan reste indépendant d'un échec du téléchargement des détails.
+        backup = parse_liftradar(summary, None, geo, current)
         if backup.get("neige"):
             result["neige"] = backup["neige"]
+        if not result["byId"] and not result.get("link") and summary.get("lifts_updated_at"):
+            stamp = _iso(summary["lifts_updated_at"])
+            # Ne jamais supplanter le widget par un détail plus ancien, ni
+            # reprendre sa liaison sous la date de validité de LiftRadar.
+            if (time(9, 40) <= stamp.time() <= current.time() < time(15, 30)
+                    and _fresh(stamp, current, timedelta(hours=2))
+                    and (not result["bulletinAt"] or _iso(result["bulletinAt"]) <= stamp)):
+                details = json.loads(_fetch(PRALOUP+".details.json", "application/json"))
+                return parse_liftradar(summary, details, geo, now or datetime.now(PARIS))
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print("Relevé de Pra Loup indisponible", type(exc).__name__)
     return result
