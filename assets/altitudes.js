@@ -42,14 +42,16 @@ function render(box, levels, rows, start, onLine) {
       <tbody></tbody>
     </table>
     <p class="alt-line" role="status"></p>
-    <p class="alt-note"><a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · Estimations au même point. Cumuls de l’heure précédente. — Indisponible.</p>`;
+    <p class="alt-note"><a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · Sélection automatique au même point. Cumuls de l’heure précédente. — Indisponible.</p>`;
   const select = box.querySelector('select');
   const offset = box.querySelector('.alt-hour span');
   const body = box.querySelector('tbody');
   const line = box.querySelector('.alt-line');
   for (let h=0; h<=24; h++) {
     const time = (start + h*3600)*1000;
-    const label = day.format(time) + ' · ' + hour.format(time);
+    let label = day.format(time) + ' · ' + hour.format(time);
+    if (hour.format(time) === hour.format(time + 3600000)) label += ' UTC+2';
+    if (hour.format(time) === hour.format(time - 3600000)) label += ' UTC+1';
     select.add(new Option(label[0].toUpperCase()+label.slice(1), String(h)));
   }
   function update() {
@@ -93,7 +95,11 @@ function render(box, levels, rows, start, onLine) {
 }
 
 export function showAltitude(box, id, onLine) {
-  let closed = false, controller, timeout, unbind;
+  let closed = false, controller, timeout, unbind, displayed;
+  const currentHour = () => Math.floor(Date.now()/3600000)*3600;
+  function refresh() {
+    if (!closed && !document.hidden && displayed && displayed !== currentHour()) load();
+  }
   function state(text, retry = false) {
     const p = document.createElement('p');
     p.className = 'alt-state';
@@ -110,6 +116,11 @@ export function showAltitude(box, id, onLine) {
   }
   async function load() {
     if (closed) return;
+    if (displayed) {
+      displayed = null;
+      unbind?.();
+      onLine(null);
+    }
     const station = stations[id];
     if (!Array.isArray(station)) {
       state('Station indisponible.');
@@ -117,9 +128,10 @@ export function showAltitude(box, id, onLine) {
       return;
     }
     const levels = station[2];
-    const now = Date.now(), start = Math.floor(now/3600000)*3600;
+    const now = Date.now(), start = currentHour();
     const cached = cache.get(id);
     if (cached?.start === start && now - cached.saved < 600000) {
+      displayed = start;
       unbind = render(box, levels, cached.rows, start, onLine);
       return;
     }
@@ -132,7 +144,19 @@ export function showAltitude(box, id, onLine) {
       if (!response.ok) throw Error();
       const data = await response.json();
       if (Array.isArray(data)) {
-        rows = levels.map(level => data.find(item => item?.elevation === level)?.hourly);
+        rows = levels.map(level => {
+          const item = data.find(item => item?.elevation === level);
+          const times = item?.hourly?.time;
+          if (!Array.isArray(times) || !times.every((t,i) => Number.isInteger(t) &&
+              t % 3600 === 0 && (!i || t > times[i-1]))) return null;
+          const row = {time:times};
+          for (const [field,unit] of Object.entries({temperature_2m:'°C', wind_speed_10m:'km/h',
+              precipitation:'mm', snowfall:'cm', snowfall_height:'m'})) {
+            const values = item.hourly[field];
+            if (item.hourly_units?.[field] === unit && Array.isArray(values) && values.length === times.length) row[field] = values;
+          }
+          return row;
+        });
       }
     } catch {
       if (closed) return;
@@ -141,17 +165,26 @@ export function showAltitude(box, id, onLine) {
       return;
     } finally { clearTimeout(timeout); }
     if (closed) return;
-    if (!rows?.some(row => Array.isArray(row?.time) && row.time.includes(start))) {
+    if (start !== currentHour()) return load();
+    if (!rows?.some(row => row?.time.includes(start) &&
+        [row.temperature_2m,row.wind_speed_10m,row.precipitation,row.snowfall].some(series => series?.some(Number.isFinite)))) {
       state('Prévisions indisponibles pour ces heures.', true);
       onLine(null);
       return;
     }
+    displayed = start;
     cache.set(id, {start, saved:now, rows});
     unbind = render(box, levels, rows, start, onLine);
   }
+  document.addEventListener('visibilitychange', refresh);
+  window.addEventListener('pageshow', refresh);
+  const check = setInterval(refresh,60000);
   load();
   return () => {
     closed = true;
+    clearInterval(check);
+    document.removeEventListener('visibilitychange',refresh);
+    window.removeEventListener('pageshow',refresh);
     clearTimeout(timeout);
     controller?.abort();
     unbind?.();

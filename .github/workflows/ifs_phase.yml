@@ -1,7 +1,12 @@
 name: ECMWF - phase des précipitations
 on:
+  workflow_run:
+    workflows: ['Horizons complets - runs automatiques']
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - scripts/ifs_phase.py
       - .github/workflows/ifs_phase.yml
@@ -11,6 +16,7 @@ permissions:
   contents: write
 jobs:
   phase:
+    if: github.repository == 'Geounice/meteo-atlas' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion != 'cancelled'))
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -30,7 +36,9 @@ jobs:
         run: python -m unittest discover -s scripts -p 'test_ifs_phase.py' -b
       - name: Restore previously published phase grids
         run: |
-          git clone --depth 1 --branch "phase-ifs-${{ matrix.cycle }}" "https://github.com/${{ github.repository }}.git" phase-output || mkdir -p phase-output
+          branch="phase-ifs-${{ matrix.cycle }}"
+          git clone --depth 1 --branch "$branch" "https://github.com/${{ github.repository }}.git" phase-output
+          echo "EXPECTED=$(git -C phase-output rev-parse HEAD)" >> "$GITHUB_ENV"
           if [ -f phase-output/manifest.json ]; then
             python -c "import json,requests,pathlib; p=pathlib.Path('phase-output'); old=json.loads((p/'manifest.json').read_text()); new=requests.get('https://raw.githubusercontent.com/${{ github.repository }}/runs-ifs-${{ matrix.cycle }}/manifest.json',timeout=30); new.raise_for_status(); import shutil; shutil.rmtree(p) if old['run'] != new.json()['run'] else None"
           fi
@@ -46,7 +54,9 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- .
           git diff --cached --quiet || git commit -qm "Publish nearest IFS precipitation type"
-          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:phase-ifs-${{ matrix.cycle }}
+          python ../scripts/publication_guard.py phase-ifs-${{ matrix.cycle }}
+          git push --force-with-lease="refs/heads/phase-ifs-${{ matrix.cycle }}:$EXPECTED" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:phase-ifs-${{ matrix.cycle }}
+          echo "EXPECTED=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - name: Complete forecast horizon
         run: python scripts/ifs_phase.py "${{ matrix.cycle }}" all
       - name: Publish complete phase data
@@ -56,4 +66,5 @@ jobs:
           cd phase-output
           git add -- .
           git diff --cached --quiet || git commit -qm "Extend IFS precipitation type"
-          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:phase-ifs-${{ matrix.cycle }}
+          python ../scripts/publication_guard.py phase-ifs-${{ matrix.cycle }}
+          git push --force-with-lease="refs/heads/phase-ifs-${{ matrix.cycle }}:$EXPECTED" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:phase-ifs-${{ matrix.cycle }}

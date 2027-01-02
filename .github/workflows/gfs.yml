@@ -2,6 +2,7 @@ name: Actualiser les GRIB2 GFS
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - scripts/gfs.py
       - .github/workflows/gfs.yml
@@ -14,6 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   gfs:
+    if: github.repository == 'Geounice/meteo-atlas' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -27,11 +29,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          BRANCH="weather-data"
+          EXPECTED=$(python scripts/publication_guard.py "$BRANCH")
+          REF="refs/heads/$BRANCH"
           cd output
           git init -b weather-data
           git config user.name "Meteo Atlas Bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- gfs-*.json gfs-*.json.gz
+          git add -- gfs-*.json gfs-*.json.gz publication.json
           git commit -m "Actualiser les grilles GFS"
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force origin weather-data
+          git push --force-with-lease="$REF:$EXPECTED" origin "HEAD:$REF"

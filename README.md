@@ -94,3 +94,46 @@ Le panneau météo interroge directement l'API ensemble Open-Meteo (`ecmwf_ifs02
 - Les traits neigeux ECMWF sont limités aux précipitations et aux zones neigeuses, avec vérification du run et de la grille.
 - Les solutions de secours et les workflows de production sont conservés.
 - Les tests frontend vérifient la syntaxe et plusieurs fonctions de calcul, mais ne remplacent pas un test de bout en bout dans Safari.
+
+## Choisir une prévision et la contrôler
+
+Le bandeau de la carte donne la validité en heure de Paris, le cycle UTC, sa provenance et son âge. Le secours Open-Meteo n’annonce aucun cycle. Les estimations de température ou de vent restent entre deux échéances du même cycle. Pour une rafale IFS, le maximum porte sur la durée inscrite dans le GRIB. La durée reste inconnue sur les anciennes publications qui ne la fournissent pas. Deux maxima espacés ne donnent pas les maxima horaires intermédiaires.
+
+Le catalogue est lu par zone et par champ. Un secours natif plus long peut compléter la fin d’une série sur la même grille, à partir de la première heure non couverte. Le fichier léger `publication.json` des branches de secours indique les heures UTC disponibles. Les transitions restent compatibles avec les anciennes branches sans index. Un fichier d’échéance qui disparaît déclenche une seule relecture du manifeste en conservant la validité demandée. Au retour sur l’onglet, le client recontrôle les cartes de plus de quinze minutes.
+
+Les plafonds du code sont H+51 pour AROME et HD, H+102 pour ARPÈGE et H+384 pour GFS. Les pas de GFS sont de trois heures jusqu’à H+120 puis de six heures. Les précipitations GFS sont des totaux sur six heures. Chaque estimation est répartie sur les heures de son propre intervalle. L’horizon effectif dépend du cycle et de la variable. Un horaire absent, un champ non publié et la valeur zéro sont trois cas distincts.
+
+Les branches de production sont écrites depuis `main` uniquement. Les publications météorologiques vérifient la révision distante avant remplacement. Les branches `runs-*` et les secours conservent la couverture absolue d’un cycle récent pendant 24 h. Les collectes de Météo-France disposent d’un second créneau et la phase IFS est revérifiée après la fin des imports complets. La phase doit toujours être compatible avec le cycle courant. Les anciennes planifications restent en place. En journée, les passages fréquents peuvent reprendre des documents de ski manquants si la dernière tentative de lecture date d’au moins une heure. Un passage sans aucun nouveau bulletin exploitable entre 7 h et 17 h à Paris signale un échec après le traitement.
+
+## Régressions hors publication
+
+Les commandes suivantes utilisent Python 3.11 ou 3.12 et Node 22 ou plus récent. La CI de vérification ne possède que des droits en lecture. Les tests de données utilisent des répertoires temporaires.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install numpy requests eccodes ecmwf-opendata Pillow PyYAML playwright
+python3 -m unittest discover -s scripts -p 'test_*.py' -b
+python3 -m unittest discover -s scripts/openings -p 'test_*.py' -b
+python3 scripts/full_runs.py test
+python3 scripts/local_ensemble.py --test
+python3 scripts/check_workflows.py
+node scripts/check_frontend.mjs
+node scripts/check_forecast.mjs
+node scripts/check_local_archives.mjs
+node scripts/check_stations.mjs
+python3 -m playwright install chromium webkit
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Dans un deuxième terminal, sur le même dépôt, les trois parcours interceptent les services externes et utilisent une heure fixe.
+
+```sh
+. .venv/bin/activate
+preuves=$(mktemp -d)
+python3 scripts/browser_maps.py --matrix --out "$preuves"
+python3 scripts/check_local_browser.py --proofs "$preuves"
+python3 scripts/browser_stations.py --proofs "$preuves"
+```
+
+Ces contrôles donnent une référence de rendu. Ils ne valident ni la disponibilité des fournisseurs, ni la lecture des médias sur iPhone.

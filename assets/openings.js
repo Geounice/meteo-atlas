@@ -16,19 +16,17 @@ const clock=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-dig
 export function decodeReport(data,id,ids,now=Date.now()) {
   const values=new Map();
   const empty={values,caption:'Détail par piste indisponible'};
-  if (data?.station!==id||!data.byId) return empty;
-  const stamp=Date.parse(data.bulletinAt);
-  const age=id==='praloup'&&data.source==='LiftRadar'?7200000:900000;
-  const current=Number.isFinite(stamp)&&stamp<=now&&now-stamp<age&&calendar.format(stamp)===calendar.format(now);
-  // Afficher un seul bulletin à la fois, sans compléter les absences du relevé
-  // d'Isola par des prévisions potentiellement contradictoires.
-  const forecast=id==='auron'||id==='colmiane'||(id==='isola2000'&&(!current||!Object.keys(data.byId).length));
-  const sheet=forecast&&id==='isola2000'?data.forecast:data;
-  if (forecast) {
-    if (sheet?.station!==id||sheet.forecastDate!==calendar.format(now)||!sheet.byId) return empty;
-  } else if (!current||!['isola2000','lafoux','praloup'].includes(id)) return empty;
-  let expiry=forecast?Infinity:stamp+age;
-  function read(item) {
+  if (data?.station!==id||!data.byId||typeof data.byId!=='object'||Array.isArray(data.byId)) return empty;
+  const today=calendar.format(now);
+  const stamp=typeof data.bulletinAt==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(data.bulletinAt)
+    ?Date.parse(data.bulletinAt):NaN;
+  const radar=id==='praloup'&&data.source==='LiftRadar';
+  const age=radar?7200000:900000;
+  const dated=Number.isFinite(stamp)&&stamp<=now;
+  const current=dated&&now-stamp<age&&calendar.format(stamp)===today&&
+    (!radar||clock.format(stamp)>='09:40'&&clock.format(now)<'15:30');
+  let expiry=Infinity;
+  function read(item,forecast) {
     if (!Number.isSafeInteger(item?.until)||item.until<=now||item.until-now>26*3600000) return null;
     if (forecast ? !['scheduled','planned_closed'].includes(item.state) :
         !['opened','closed','delayed','on_hold','scheduled'].includes(item.state)) return null;
@@ -38,15 +36,36 @@ export function decodeReport(data,id,ids,now=Date.now()) {
     expiry=Math.min(expiry,item.until);
     return {...styles[state],state,label};
   }
-  for (const [key,item] of Object.entries(sheet.byId)) {
-    if (!ids.has(key)) continue;
-    const value=read(item);
-    if (value) values.set(key,value);
+  function collect(sheet,forecast) {
+    for (const [key,item] of Object.entries(sheet.byId)) {
+      if (!ids.has(key)) continue;
+      const value=read(item,forecast);
+      if (value) values.set(key,value);
+    }
   }
-  const link=['lafoux','praloup'].includes(id)?read(sheet.link):null;
-  if (!values.size&&!link) return empty;
-  const caption=forecast?'Prévisions du '+short.format(now):'Relevé du '+short.format(stamp)+' à '+clock.format(stamp);
-  return {values,link,caption,forecast,expiry};
+  if (current&&['isola2000','lafoux','praloup'].includes(id)) {
+    collect(data,false);
+    // LiftRadar ne renseigne aucune liaison. Celle-ci vient uniquement du bulletin de la station.
+    const link=!radar&&['lafoux','praloup'].includes(id)?read(data.link,false):null;
+    if (values.size||link) {
+      const caption='Relevé du '+short.format(stamp)+' à '+clock.format(stamp)+(radar?' · LiftRadar':'');
+      return {values,link,caption,forecast:false,expiry:Math.min(expiry,stamp+age)};
+    }
+  }
+  // Aucun mélange. Même un relevé récent peut ne plus avoir de tracé valable.
+  const sheet=id==='isola2000'?data.forecast:['auron','colmiane'].includes(id)?data:null;
+  if (sheet?.station===id&&sheet.forecastDate===today&&sheet.byId&&
+      typeof sheet.byId==='object'&&!Array.isArray(sheet.byId)&&
+      (id==='auron'||clock.format(now)<'17:00')) {
+    collect(sheet,true);
+    if (values.size) return {values,caption:'Prévisions du '+short.format(now),forecast:true,expiry};
+  }
+  if (dated&&!current) empty.caption='Relevé périmé du '+short.format(stamp)+' à '+clock.format(stamp);
+  else if (sheet?.station===id&&/^\d{4}-\d\d-\d\d$/.test(sheet.forecastDate)&&sheet.forecastDate<today) {
+    const date=Date.parse(sheet.forecastDate+'T12:00Z');
+    if (Number.isFinite(date)) empty.caption='Prévisions périmées du '+short.format(date);
+  }
+  return empty;
 }
 
 export function watchOpenings(id,ids,show) {
@@ -67,7 +86,10 @@ export function watchOpenings(id,ids,show) {
     try {
       const url='https://raw.githubusercontent.com/Geounice/meteo-atlas/ski-reports/'+id+'.json';
       const r=await fetch(url,{cache:'no-cache',credentials:'omit',signal:ctrl.signal});
-      if (r.ok) data=await r.json();
+      if (r.ok) {
+        const next=await r.json();
+        if (next?.station===id&&next.byId&&typeof next.byId==='object'&&!Array.isArray(next.byId)) data=next;
+      }
     } catch { /* Le dernier relevé reste soumis à sa propre échéance. */ }
     finally {clearTimeout(timeout);pending=null;}
     if (stopped) return;

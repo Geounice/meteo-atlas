@@ -11,7 +11,7 @@ export function createSurface(canvas, terrain, image) {
   if (!gl) return softwareSurface(canvas, terrain, image);
   const {n,step,z} = terrain;
   const span = (n-1)*step;
-  let program, vertices, indices, last, texture, lost = false;
+  let program, vertices, indices, last, texture, software;
   let camera, rotation, lens, position;
   // Strips of rows let all grid sizes use 16-bit indices, even in WebGL 1.
   const strip = Math.min(n-1, Math.floor(65535/n)-1);
@@ -102,8 +102,9 @@ export function createSurface(canvas, terrain, image) {
     if (aniso) gl.texParameterf(tex,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(4,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
   }
   function draw(view) {
+    if (software) return software.draw(view);
     last=view;
-    if (lost || !canvas.width || !canvas.height) return;
+    if (!canvas.width || !canvas.height) return;
     const {width,height,cx,cy,cz,angle,tilt,scale,eye}=view;
     gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -115,21 +116,35 @@ export function createSurface(canvas, terrain, image) {
       gl.drawElements(gl.TRIANGLES,6*(n-1)*Math.min(strip,n-1-row),gl.UNSIGNED_SHORT,0);
     }
   }
-  function onLost(event) { event.preventDefault(); lost=true; }
-  function onRestore() { lost=false; setup(); if (last) draw(last); }
+  function release() {
+    canvas.removeEventListener('webglcontextlost',fallback);
+    if (vertices) gl.deleteBuffer(vertices);
+    if (indices) gl.deleteBuffer(indices);
+    if (texture) gl.deleteTexture(texture);
+    if (program) gl.deleteProgram(program);
+  }
+  function fallback() {
+    // Un canevas WebGL initialisé ne peut plus fournir de contexte 2D.
+    // Conserver sa taille, le cadrage et la couche interactive au-dessus.
+    release();
+    const next=canvas.cloneNode(false);
+    canvas.replaceWith(next);
+    software=softwareSurface(next,terrain,image);
+    if (last) software.draw(last);
+  }
   function destroy() {
-    canvas.removeEventListener('webglcontextlost',onLost);
-    canvas.removeEventListener('webglcontextrestored',onRestore);
-    lost=true;
-    gl.deleteBuffer(vertices);
-    gl.deleteBuffer(indices);
-    gl.deleteTexture(texture);
-    gl.deleteProgram(program);
+    if (software) software.destroy();
+    else release();
     last=null;
   }
-  canvas.addEventListener('webglcontextlost',onLost);
-  canvas.addEventListener('webglcontextrestored',onRestore);
-  setup();
+  canvas.addEventListener('webglcontextlost',fallback);
+  try {
+    setup();
+    if (gl.getError()!==gl.NO_ERROR) throw Error("Initialisation WebGL incomplète");
+  } catch {
+    // Un pilote peut fournir WebGL puis refuser le shader ou la texture.
+    fallback();
+  }
   return {draw, destroy};
 }
 

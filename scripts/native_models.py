@@ -1,5 +1,7 @@
 """Import public GRIB2 without spatial thinning. Publish separate field files."""
 import argparse, datetime as dt, json, pathlib, re, tempfile, gzip
+from contextlib import contextmanager
+from urllib.parse import unquote, urlsplit
 import numpy as np
 import requests
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
@@ -14,9 +16,35 @@ MODEL={
  "hd":(.01,["nice"],["donnees-arome-resolution-0-01deg","paquets-arome-resolution-0-01deg"],"arome__001",["SP1","SP2"]),
  "ifs":(.1,["europe","france"],[],None,[])
 }
+DATASET_IDS = {"hd": "65bd1247a6238f16e864fa80", "arome": "65bd12d7bfd26e26804204cb",
+               "arpege": "65bd13b2eb9e79ab309f6e63"}
+REQUIRED = {"arpege": ("SP1", "IP1"), "arome": ("SP1",), "hd": ("SP1",)}
+
+
+def write_publication(out, model, run, zones):
+    """Lightweight index for the legacy JSON branches. Times are absolute UTC seconds."""
+    info = {"model": model, "run": int(run.timestamp()), "zones": zones}
+    (out / "publication.json").write_text(json.dumps(info, separators=(",", ":"), allow_nan=False))
+
+
 def get(g,k,default=None):
     try:return codes_get(g,k)
     except Exception:return default
+
+def check_time(g, run, expected_hour=None):
+    if (get(g, "dataDate") != int(run.strftime("%Y%m%d")) or get(g, "dataTime") != run.hour * 100):
+        raise ValueError("Mixed run")
+    if get(g, "stepUnits") not in (1, "h"):
+        raise ValueError("Unexpected GRIB step units")
+    h = int(get(g, "endStep", -1))
+    if h < 0 or (expected_hour is not None and h != expected_hour):
+        raise ValueError(f"Unexpected forecast step H+{h}")
+    valid = run + dt.timedelta(hours=h)
+    if (get(g, "validityDate") != int(valid.strftime("%Y%m%d")) or
+            get(g, "validityTime") != valid.hour * 100):
+        raise ValueError(f"Inconsistent validity at H+{h}")
+    return h
+
 
 def grid_values(g):
     """Keep GRIB missing cells distinct from a measured zero, including ptype 0."""
@@ -70,14 +98,14 @@ def identify(g):
     if typ=="meanSea" and s in ("prmsl","msl") and u=="Pa":return ("pressure",.01,0)
     if s=="sp" and u=="Pa":return ("surfacepressure",.01,0)
     if s in ("tcc","tcdc","lcc","mcc","hcc"):
-        if u not in ("%","(0 - 1)","1","Proportion"):return None
+        if st != "instant" or u not in ("%","(0 - 1)","1","Proportion"):return None
         return ({"tcc":"cloud","tcdc":"cloud","lcc":"lowcloud","mcc":"midcloud","hcc":"highcloud"}[s],1 if u=="%" else 100,0)
-    if s in ("10fg","10fg3","gust","max_i10fg","i10fg") and "m s" in u:return ("gust",3.6,0)
-    if s in ("10u","u10") and "m s" in u:return ("u10",1,0)
-    if s in ("10v","v10") and "m s" in u:return ("v10",1,0)
+    if s in ("10fg","10fg3","gust","max_i10fg","i10fg") and u in ("m s**-1","m s-1","m/s"):return ("gust",3.6,0)
+    if s in ("10u","u10") and typ=="heightAboveGround" and lev==10 and u in ("m s**-1","m s-1","m/s"):return ("u10",1,0)
+    if s in ("10v","v10") and typ=="heightAboveGround" and lev==10 and u in ("m s**-1","m s-1","m/s"):return ("v10",1,0)
     if s in ("cape","CAPE_INS","mucape") and ("J" in u or "m**2 s**-2" in u):return ("cape",1,0)
     if s in ("tp","apcp","tirf","tsnowp","sf") and st=="accum":
-        scale=1000 if u=="m" or (s=="sf" and u=="m of water equivalent") else 1 if "kg m" in u or u=="mm" else None
+        scale=1000 if u=="m" or (s=="sf" and u=="m of water equivalent") else 1 if u in ("kg m**-2","kg m-2","mm") else None
         if scale is not None:return ({"tirf":"liquid","tsnowp":"snowwe","sf":"snowwe"}.get(s,"rain"),scale,0)
     return None
 
@@ -86,12 +114,16 @@ class Decoder:
         self.model=model;self.run=run;self.steps=steps;self.res,self.zones,*_=MODEL[model]
         self.grids={};self.indices={};self.data={z:{} for z in self.zones};self.acc={}
         self.acc_errors={}
+        self.gust_hours = {}
     def setup(self,g):
         if get(g,"gridType")!="regular_ll":raise ValueError("Not a regular lat/lon grid")
         dx=float(get(g,"iDirectionIncrementInDegrees"));dy=float(get(g,"jDirectionIncrementInDegrees"))
         if not np.allclose([dx,dy],self.res,atol=1e-6):raise ValueError("Unexpected grid spacing")
         signature=tuple(get(g,k) for k in ("Ni","Nj","latitudeOfFirstGridPointInDegrees","longitudeOfFirstGridPointInDegrees","latitudeOfLastGridPointInDegrees","longitudeOfLastGridPointInDegrees","scanningMode"))
         if signature in self.indices:return self.indices[signature]
+        ends = np.asarray(signature[2:6], dtype=float)
+        if not np.allclose(ends, np.rint(ends / self.res) * self.res, atol=1e-6, rtol=0):
+            raise ValueError("Unexpected grid origin")
         lat=np.rint(codes_get_array(g,"latitudes")/self.res).astype(np.int32)
         lon=np.rint(((codes_get_array(g,"longitudes")+180)%360-180)/self.res).astype(np.int32)
         result={}
@@ -114,11 +146,13 @@ class Decoder:
                 ident=identify(g)
                 if ident is None:continue
                 k,scale,offset=ident
-                h=int(get(g,"endStep",-1))
+                if get(g,"stepUnits") not in (1,"h"):continue
+                h = check_time(g, self.run)
                 if h not in self.steps:continue
-                if int(get(g,"dataDate"))!=int(self.run.strftime("%Y%m%d")) or int(get(g,"dataTime"))!=self.run.hour*100:raise ValueError("Mixed run")
-                # Do not use any non-hour GRIB step units.
-                if get(g,"stepUnits",1) not in (1,"h"):continue
+                if k == "gust" and get(g, "stepType") == "max":
+                    start = int(get(g, "startStep", -1))
+                    if 0 <= start < h:
+                        self.gust_hours[h] = h - start
                 ifs_acc = self.model == "ifs" and k in ("rain", "snowwe")
                 if ifs_acc:
                     if h == 0:continue
@@ -129,7 +163,7 @@ class Decoder:
                     if not np.isfinite(error) or error < 0:
                         raise ValueError(f"{k} H+{h}: invalid packing error")
                     self.acc_errors[k, start, h] = error
-                ix=self.setup(g);raw=grid_values(g) if ifs_acc else codes_get_array(g,"values")
+                ix=self.setup(g);raw=grid_values(g)
                 for zone,idx in ix.items():
                     val=raw[idx] if ifs_acc else raw[idx].astype(np.float32)
                     val[(~np.isfinite(val))|(np.abs(val)>1e8)]=np.nan;val=val*scale+offset
@@ -174,20 +208,28 @@ class Decoder:
                 if len(out)>=3:
                     dest.update(out);self.data[zone][k+"_hours"]=duration;break
         out=pathlib.Path("output");out.mkdir(exist_ok=True)
+        published = {}
         for zone,d in self.data.items():
+            published[zone] = {}
             if "u10" in d and "v10" in d:
                 d["wind"]={h:np.hypot(u,d["v10"][h])*3.6 for h,u in d["u10"].items() if h in d["v10"]}
             core=("t2",) if self.model in ("hd","arome") else ("z500","pressure","t500","t850","t2")
-            if not all(len(d.get(k,{}))>=3 for k in core):raise RuntimeError(f"{zone}: missing required fields {[(k,len(d.get(k,{}))) for k in core]}")
+            for k in core:
+                missing = [h for h in self.steps if h not in d.get(k, {}) or not np.isfinite(d[k][h]).any()]
+                if missing:
+                    raise RuntimeError(f"{zone}: decoder missing required {k} at {missing}")
             for k in FIELDS:
                 if k=="t500":continue
                 keys=["z500","pressure","t500"] if k=="z500" else ["wind","u10","v10"] if k=="wind" else [k]
                 leads=sorted(set.intersection(*(set(d.get(p,{})) for p in keys)))
+                leads = [h for h in leads if all(np.isfinite(d[p][h]).any() for p in keys)]
                 if len(leads)<3:continue
                 def encode(a):
                     return [round(float(x),2) if np.isfinite(x) else None for x in a]
                 row={"run":int(self.run.timestamp()),"times":[int((self.run+dt.timedelta(hours=h)).timestamp()) for h in leads],"grid":self.grids[zone],"resolution":self.res,"fields":{p:[encode(d[p][h]) for h in leads] for p in keys}}
                 if k+"_hours" in d:row["accumulation_hours"]=d[k+"_hours"]
+                if k == "gust":
+                    row["gust_hours"] = [self.gust_hours.get(h) for h in leads]
                 if self.model=="ifs" and k=="cape":row["parameter_label"]="CAPE la plus instable (MUCAPE)"
                 path=out/f"{self.model}-{zone}-{k}.json"
                 if zone=="europe":
@@ -195,51 +237,167 @@ class Decoder:
                     with gzip.open(path,"wt",compresslevel=5) as f:json.dump(row,f,separators=(",",":"),allow_nan=False)
                 else:path.write_text(json.dumps(row,separators=(",",":"),allow_nan=False))
                 if path.stat().st_size>95_000_000:raise ValueError("GitHub file size limit")
+                published[zone][k] = row["times"]
                 print("Published candidate",path,len(leads),row["grid"],flush=True)
+        write_publication(out, self.model, self.run, published)
 
 def resources(model):
-    res,zones,slugs,prefix,packages=MODEL[model];group={}
-    # Titles vary by package; select exact model, run and forecast block.
-    pat=re.compile(re.escape(prefix)+r"__(SP1|SP2|IP1)__(\d{2,3})H(?:(\d{2,3})H)?__(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\.grib2",re.I)
+    """Merge both catalogues by exact cycle and package. Slugs can be aliases."""
+    _, _, slugs, prefix, packages = MODEL[model]
+    pattern = re.compile(re.escape(prefix) +
+        r"__(SP1|SP2|IP1)__(\d{2,3})H(?:(\d{2,3})H)?__(\d{4}-\d{2}-\d{2}T\d{2}:00:00Z)\.grib2", re.I)
+    groups = {}
+    issues = []
     for slug in slugs:
-        r=S.get("https://www.data.gouv.fr/api/1/datasets/"+slug+"/",timeout=30)
-        if not r.ok:continue
-        for item in r.json().get("resources",[]):
-            m=pat.search(item.get("title",""))
-            if m and item.get("url"):
-                pack,start,end,stamp=m.groups();group.setdefault(stamp,{})[(pack.upper(),int(start),int(end or start))]=item["url"]
-        if group:break
-    return group
+        try:
+            r = S.get("https://www.data.gouv.fr/api/1/datasets/" + slug + "/", timeout=30)
+            if r.status_code == 429:
+                issues.append(f"{slug} HTTP 429")
+                break  # both aliases have the same provider
+            r.raise_for_status()
+            doc = r.json()
+            if not isinstance(doc, dict) or not isinstance(doc.get("resources"), list):
+                raise ValueError("unexpected catalogue format")
+            if doc.get("id", DATASET_IDS[model]) != DATASET_IDS[model]:
+                raise ValueError("unexpected dataset id")
+        except (requests.RequestException, ValueError) as exc:
+            issues.append(f"{slug} {exc}")
+            continue
+        matched = 0
+        for item in doc["resources"]:
+            if not isinstance(item, dict):
+                continue
+            url = item.get("url")
+            if not isinstance(url, str) or not url.startswith("https://"):
+                continue
+            filename = unquote(urlsplit(url).path.rsplit("/", 1)[-1])
+            match = pattern.fullmatch(str(item.get("title", "")).strip())
+            if not match or (filename.lower().endswith(".grib2") and filename.lower() != match[0].lower()):
+                continue
+            pack, start, end, stamp = match.groups()
+            pack, start, end, stamp = pack.upper(), int(start), int(end or start), stamp.upper()
+            if pack not in packages or not 0 <= start <= end <= (102 if model == "arpege" else 51):
+                continue
+            try:
+                dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            groups.setdefault(stamp, {}).setdefault((pack, start, end), url)
+            matched += 1
+        if not matched:
+            issues.append(f"{slug} no matching {prefix} resources (format or empty catalogue)")
+    if issues:
+        print("Catalogue", model, *issues, flush=True)
+    if not groups:
+        raise RuntimeError(f"{model}: " + " / ".join(issues))
+    return groups
+
+
+def missing_packages(model, files, steps):
+    missing = {}
+    for pack in REQUIRED[model]:
+        gaps = [h for h in steps if not any(p == pack and a <= h <= b for p, a, b in files)]
+        if gaps:
+            missing[pack] = gaps
+    return missing
+
+
+def check_grib_stream(f):
+    """Inspect every GRIB2 envelope before ecCodes can silently skip damaged bytes."""
+    size = f.seek(0, 2)
+    if not size:
+        raise ValueError("Empty GRIB2 file")
+    pos = 0
+    while pos < size:
+        f.seek(pos)
+        header = f.read(16)
+        length = int.from_bytes(header[8:16], "big")
+        if (len(header) != 16 or header[:4] != b"GRIB" or header[7] != 2 or
+                length < 20 or pos + length > size):
+            raise ValueError(f"Invalid GRIB2 at byte {pos}")
+        pos += length
+        f.seek(pos - 4)
+        if f.read(4) != b"7777":
+            raise ValueError("Truncated GRIB2 file")
+    f.seek(0)
+
+
+@contextmanager
+def package_file(url):
+    with tempfile.TemporaryFile() as f:
+        with S.get(url, stream=True, timeout=(20, 180)) as r:
+            r.raise_for_status()
+            if r.status_code != 200:
+                raise ValueError(f"Unexpected HTTP {r.status_code} for GRIB2")
+            for chunk in r.iter_content(1024 * 1024):
+                f.write(chunk)
+            length = r.headers.get("Content-Length")
+            if length and not r.headers.get("Content-Encoding") and int(length) != f.tell():
+                raise ValueError("GRIB2 length mismatch")
+        check_grib_stream(f)
+        yield f
+
+
+def decode_packages(model, run, steps, files):
+    """Commit a package only after the entire file has decoded with a single run/grid."""
+    decoder = Decoder(model, run, steps)
+    successful = []
+    for (pack, start, end), url in sorted(files.items()):
+        selected = [h for h in steps if start <= h <= end]
+        if not selected or pack not in MODEL[model][4]:
+            continue
+        print("Download", model, run, pack, start, end, flush=True)
+        # Keep a reusable grid index, but isolate values from a damaged optional file.
+        part = Decoder(model, run, selected)
+        part.indices = decoder.indices.copy()
+        part.grids = decoder.grids.copy()
+        try:
+            with package_file(url) as f:
+                part.read(f)
+        except Exception as exc:
+            if pack in REQUIRED[model]:
+                raise RuntimeError(f"{model} {run} required {pack} H+{start}–{end}: {exc}") from exc
+            print("Optional package failed", pack, start, end, exc, flush=True)
+            continue
+        decoder.grids = part.grids
+        decoder.indices = part.indices
+        decoder.gust_hours.update(part.gust_hours)
+        for zone, fields in part.data.items():
+            for field, values in fields.items():
+                decoder.data[zone].setdefault(field, {}).update(values)
+        for key, series in part.acc.items():
+            decoder.acc.setdefault(key, {}).update(series)
+        successful.append((pack, start, end))
+    return decoder, successful
+
 
 def french(model):
-    grouped=resources(model);packs=MODEL[model][4];now=dt.datetime.now(UTC)
-    for stamp,files in sorted(grouped.items(),reverse=True):
-        run=dt.datetime.fromisoformat(stamp.replace("Z","+00:00"))
-        if not dt.timedelta(0)<=now-run<=dt.timedelta(hours=24):continue
-        # First deployment 0-24h at 3h; use only runs with core packages.
-        steps=list(range(0,25,3))
-        required=["SP1","IP1"] if model=="arpege" else ["SP1"]
-        if not all(any(p==pack and start<=h<=end for p,start,end in files) for pack in required for h in steps):continue
-        decoder=Decoder(model,run,steps)
-        for (pack,start,end),url in sorted(files.items()):
-            if pack not in packs or not any(start<=h<=end for h in steps):continue
-            print("Download",model,stamp,pack,start,end,flush=True)
-            with tempfile.TemporaryFile() as f:
-                with S.get(url,stream=True,timeout=(20,180)) as r:
-                    r.raise_for_status()
-                    for chunk in r.iter_content(1024*1024):f.write(chunk)
-                f.seek(0)
-                if f.read(4)!=b"GRIB":raise ValueError("Not GRIB")
-                f.seek(0);decoder.read(f)
-        decoder.finish();return
-    raise RuntimeError("No complete recent public package set")
+    grouped = resources(model)
+    now = dt.datetime.now(UTC)
+    steps = list(range(0, 25, 3))
+    issues = []
+    for stamp, files in sorted(grouped.items(), reverse=True):
+        run = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        if not dt.timedelta(0) <= now - run < dt.timedelta(hours=24):
+            issues.append(f"{stamp} age {now - run}")
+            continue
+        missing = missing_packages(model, files, steps)
+        if missing:
+            issues.append(f"{stamp} missing {missing}")
+            continue
+        decoder, _ = decode_packages(model, run, steps, files)
+        decoder.finish()
+        return
+    raise RuntimeError(f"{model}: No complete recent public package set: " + " / ".join(issues))
+
 
 def ifs():
     from ecmwf.opendata import Client
     client=Client(source="ecmwf",model="ifs",resol="0p1")
     steps=list(range(0,49,6))
     run=client.latest(type="fc",step=48,param="msl",levtype="sfc").replace(tzinfo=UTC)
-    if dt.datetime.now(UTC)-run>dt.timedelta(hours=36):raise RuntimeError("IFS run too old")
+    if not dt.timedelta(0) <= dt.datetime.now(UTC)-run <= dt.timedelta(hours=36):
+        raise RuntimeError("IFS run outside acceptable age")
     decoder=Decoder("ifs",run,steps)
     # Mandatory fields first, then optional parameters separately.
     with tempfile.TemporaryDirectory() as td:

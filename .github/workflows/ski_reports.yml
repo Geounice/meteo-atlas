@@ -2,6 +2,7 @@ name: Ouvertures des domaines skiables
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - 'scripts/openings/**'
       - '.github/workflows/ski_reports.yml'
@@ -16,6 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   bulletins:
+    if: github.repository == 'Geounice/meteo-atlas' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -25,6 +27,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python -m pip install Pillow numpy playwright
       - name: Tester les statuts et leurs heures de validité
         run: python -m unittest discover -s scripts/openings
       - name: Conserver les derniers bulletins datés
@@ -36,16 +39,15 @@ jobs:
             git init -q -b ski-reports ski-output
           fi
       - name: Vérifier les bulletins publics
+        id: collect
         env:
           FREQUENT: ${{ github.event.schedule == '4,14,24,34,44 6-16 * 1-4,12 *' }}
         run: |
-          if [ "$FREQUENT" = "true" ]; then
-            python -m pip install playwright
+          if [ "$FREQUENT" = "true" ] && ! python scripts/openings/update.py --needs-daily; then
             python scripts/openings/update.py
           else
             sudo apt-get update -qq
             sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
-            python -m pip install Pillow numpy playwright
             python -m playwright install --with-deps webkit
             python scripts/openings/update.py --daily
           fi
@@ -60,3 +62,9 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -qm "Actualiser les ouvertures des domaines"
           git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:ski-reports
+
+      - name: Signaler une collecte diurne sans bulletin exploitable
+        if: steps.collect.outputs.empty_daytime == 'true'
+        run: |
+          echo "::error::Aucun bulletin individuel exploitable reçu en journée"
+          exit 1

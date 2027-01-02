@@ -2,6 +2,7 @@ name: Actualiser AROME HD Nice
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - 'scripts/arome.py'
       - '.github/workflows/arome.yml'
@@ -14,6 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   arome:
+    if: github.repository == 'Geounice/meteo-atlas' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -27,11 +29,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          BRANCH="weather-arome"
+          EXPECTED=$(python scripts/publication_guard.py "$BRANCH")
+          REF="refs/heads/$BRANCH"
           cd output
           git init -b weather-arome
           git config user.name "Meteo Atlas Bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add hd-nice.json
+          git add hd-nice.json publication.json
           git commit -m "Actualiser AROME HD Nice"
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force origin weather-arome
+          git push --force-with-lease="$REF:$EXPECTED" origin "HEAD:$REF"

@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
+    if: github.repository == 'Geounice/meteo-atlas' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -25,6 +26,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ ! -f output/manifest.json ]; then echo "No newer validated run"; exit 0; fi
+          REF=refs/heads/runs-ifs-local
+          REMOTE=$(git ls-remote --heads origin "$REF")
+          EXPECTED=${REMOTE%%[[:space:]]*}
           cd output
           git init -b runs-ifs-local
           git config user.name "Meteo Atlas Bot"
@@ -32,4 +36,4 @@ jobs:
           git add -- .
           git commit -qm "Publish single ECMWF ensemble run"
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force origin runs-ifs-local
+          git push --force-with-lease="$REF:$EXPECTED" origin "HEAD:$REF"

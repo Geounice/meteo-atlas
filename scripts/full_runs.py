@@ -10,12 +10,19 @@ UTC=dt.timezone.utc
 ROOT="https://raw.githubusercontent.com/Geounice/meteo-atlas"
 OUT=pathlib.Path("output")
 NULL=-2147483648
-def previous(model,cycle):
-    try:
-        r=requests.get(f"{ROOT}/runs-{model}-{cycle}/manifest.json",timeout=15)
-        if r.ok:return r.json()
-    except Exception:pass
-    return {}
+def previous(model, cycle):
+    # A transport error cannot prove that the branch has no valid forecast.
+    r = requests.get(f"{ROOT}/runs-{model}-{cycle}/manifest.json", timeout=15)
+    if r.status_code == 404:
+        return {}
+    r.raise_for_status()
+    manifest = r.json()
+    if (manifest.get("version") != 1 or manifest.get("model") != model or
+            type(manifest.get("run")) is not int or not manifest.get("zones")):
+        raise ValueError(f"Invalid previous manifest for {model} {cycle}")
+    return manifest
+
+
 def plan(model,cycle):
     if model=="gfs":return list(range(0,121,3))+list(range(126,385,6))
     if model=="ifs":return list(range(0,145,3))+list(range(150,361,6)) if cycle in (0,12) else list(range(0,91,3))
@@ -54,6 +61,38 @@ def candidates(cycle):
         for hour in reversed(hours):
             run=(now-dt.timedelta(days=lag)).replace(hour=hour,minute=0,second=0,microsecond=0)
             if run<=now:yield run
+
+
+def core_steps(model, field, steps):
+    # ARPEGE's pressure levels become 3-hourly after H+48, unlike surface data.
+    if model == "arpege" and field in ("z500", "t850"):
+        return {h for h in steps if h <= 48 or h % 3 == 0}
+    return set(steps)
+
+
+def validate_core(manifest, steps):
+    model = manifest["model"]
+    core = ("t2",) if model in ("arome", "hd") else ("z500", "pressure", "t850", "t2")
+    expected = {"nice"} if model in ("arome", "hd") else {"europe", "france"}
+    if set(manifest["zones"]) != expected:
+        raise ValueError("Incomplete zones")
+    for zone, data in manifest["zones"].items():
+        for k in core:
+            leads = [x["h"] for x in data["fields"].get(k, {}).get("leads", [])]
+            required = core_steps(model, k, steps)
+            if len(leads) < 3 or len(set(leads)) != len(leads) or not required.issubset(leads):
+                raise ValueError(f"{zone}: incomplete core {k}, missing {sorted(required - set(leads))}")
+
+
+def protects_horizon(old, run, zone, field, end):
+    """Compare UTC validity, not lead numbers, without freezing a stale forecast."""
+    stamp = old.get("run", 0)
+    if not stamp or dt.datetime.now(UTC).timestamp() - stamp >= 24 * 3600:
+        return False
+    rows = old["zones"].get(zone, {}).get("fields", {}).get(field, {}).get("leads", [])
+    return any(stamp + x["h"] * 3600 > run.timestamp() + end * 3600 for x in rows)
+
+
 class Publisher:
     def __init__(self,model,run,target):
         self.model=model;self.run=run;self.target=target
@@ -67,7 +106,10 @@ class Publisher:
                 a=np.asarray(a,dtype=np.float64).reshape(-1)
                 if len(a)!=n:raise ValueError("Invalid field shape")
                 q=np.full(n,NULL,dtype="<i4");ok=np.isfinite(a)
-                q[ok]=np.rint(a[ok]*100).astype("<i4")
+                rounded = np.rint(a[ok] * 100)
+                if not rounded.size or np.any((rounded <= NULL) | (rounded > np.iinfo(np.int32).max)):
+                    raise ValueError(f"{zone}: empty or out-of-range {field} at H+{h}")
+                q[ok] = rounded.astype("<i4")
                 q=q.reshape(grid["ny"],grid["nx"])
                 delta=q.copy();delta[:,1:]=q[:,1:]-q[:,:-1]
                 f.write(delta.tobytes(order="C"))
@@ -80,19 +122,23 @@ class Publisher:
         entry["leads"].append(row)
         return row
     def finish(self,old):
-        core=("t2",) if self.model in ("arome","hd") else ("z500","pressure","t850","t2")
-        for zone,z in self.manifest["zones"].items():
-            for k,entry in z["fields"].items():
+        if old.get("run", 0) > self.manifest["run"]:
+            raise ValueError("Cannot replace a newer run")
+        steps = plan(self.model, self.run.hour)
+        if self.model in nm.REQUIRED:
+            # The announced end is the end of the contiguous required packages.
+            rows = [r["h"] for z in self.manifest["zones"].values()
+                    for r in z["fields"].get("t2", {}).get("leads", [])]
+            end = self.manifest.get("available_hours", max(rows, default=-1))
+            steps = [h for h in steps if h <= end]
+        validate_core(self.manifest, steps)
+        for zone, z in self.manifest["zones"].items():
+            for k, entry in z["fields"].items():
                 entry["leads"].sort(key=lambda x:x["h"])
-            if not all(len(z["fields"].get(k,{}).get("leads",[]))>=3 for k in core):raise ValueError(f"{zone}: missing core")
-        expected={"nice"} if self.model in ("arome","hd") else {"europe","france"}
-        if set(self.manifest["zones"])!=expected:raise ValueError("Incomplete zones")
+                if (self.model in nm.REQUIRED and entry["leads"] and
+                        protects_horizon(old, self.run, zone, k, entry["leads"][-1]["h"])):
+                    raise ValueError(f"{zone} {k}: shorter absolute horizon than recent publication")
         if self.model=="ifs":validate_ifs_precipitation(self.manifest, self.run, require_snow=True)
-        if self.model in ("gfs","ifs"):
-            for z in self.manifest["zones"].values():
-                for k in core:
-                    hs={x["h"] for x in z["fields"][k]["leads"]}
-                    if self.target not in hs or len(hs)<.8*len(plan(self.model,self.run.hour)):raise ValueError("Incomplete long horizon")
         # Never replace a complete run with a partial retry of that same run.
         if old.get("run")==self.manifest["run"]:
             for zone,z in old.get("zones",{}).items():
@@ -100,7 +146,9 @@ class Publisher:
                     newer=self.manifest["zones"].get(zone,{}).get("fields",{}).get(k,{}).get("leads",[])
                     if not set(x["h"] for x in e["leads"]).issubset(x["h"] for x in newer):raise ValueError("Retry would remove existing leads")
         OUT.mkdir(exist_ok=True)
-        (OUT/"manifest.json").write_text(json.dumps(self.manifest,separators=(",",":")))
+        temp = OUT / "manifest.json.tmp"
+        temp.write_text(json.dumps(self.manifest, separators=(",", ":"), allow_nan=False))
+        temp.replace(OUT / "manifest.json")
         print("Validated",self.model,self.run,[(z,max(x["h"] for x in v["fields"]["t2"]["leads"])) for z,v in self.manifest["zones"].items()],flush=True)
 def ready(old,run,steps,model=None):
     if old.get("run",0)>int(run.timestamp()):return True
@@ -111,7 +159,12 @@ def ready(old,run,steps,model=None):
         except ValueError as exc:
             print("Retry incomplete IFS forecast:", exc, flush=True)
             return False
-    return bool(old.get("zones")) and all(max((x["h"] for x in z["fields"].get("t2",{}).get("leads",[])),default=-1)>=steps[-1] for z in old["zones"].values())
+    try:
+        validate_core(old, steps)
+    except ValueError as exc:
+        print("Retry incomplete forecast:", exc, flush=True)
+        return False
+    return True
 def fields_from_decoder(dec,pub):
     for zone,d in dec.data.items():
         grid=dec.grids.get(zone)
@@ -121,7 +174,10 @@ def fields_from_decoder(dec,pub):
             if k in ("t500","rain","liquid","snowwe"):continue
             keys=["z500","pressure","t500"] if k=="z500" else ["wind","u10","v10"] if k=="wind" else [k]
             for h in sorted(set.intersection(*(set(d.get(p,{})) for p in keys))):
-                pub.add(zone,k,grid,h,{p:d[p][h] for p in keys})
+                if all(np.isfinite(d[p][h]).any() for p in keys):
+                    row = pub.add(zone,k,grid,h,{p:d[p][h] for p in keys})
+                    if k == "gust" and h in dec.gust_hours:
+                        row["gust_hours"] = dec.gust_hours[h]
         if dec.model == "ifs":
             for k in ("rain", "snowwe"):
                 for h, hours, values, quality in dec.ifs_intervals(zone, k):
@@ -143,39 +199,54 @@ def fields_from_decoder(dec,pub):
                         if (start,prev) in series:
                             v=series[start,h]-series[start,prev];break
                 if v is None:
-                    direct=sorted(a for a,b in series if b==h)
+                    # An interval beginning after the last endpoint leaves a gap.
+                    # Never publish an overlapping amount from a different origin.
+                    direct = [a for a, b in series if b == h and prev < a < h]
                     if direct:
-                        start=direct[-1];duration=h-start;v=series[start,h]
-                if v is not None and not np.any(v < -.05):pub.add(zone,k,grid,h,{k:np.maximum(v,0)},duration)
-def french(model,cycle,old):
-    steps=plan(model,0);groups=nm.resources(model)
-    packs=nm.MODEL[model][4];required=["SP1","IP1"] if model=="arpege" else ["SP1"]
-    for stamp,files in sorted(groups.items(),reverse=True):
-        run=dt.datetime.fromisoformat(stamp.replace("Z","+00:00"))
-        if not dt.timedelta(0)<=dt.datetime.now(UTC)-run<=dt.timedelta(hours=48):continue
-        if old.get("run",0)>int(run.timestamp()):return
-        avail=[h for h in steps if all(any(p==pack and start<=h<=end for p,start,end in files) for pack in required)]
-        if len(avail)<3:continue
-        signature=";".join(f"{p}:{a}:{b}" for p,a,b in sorted(files) if p in packs)
-        if old.get("run")==int(run.timestamp()) and old.get("package_signature")==signature:return
-        # A partial new cycle is usable; subsequent schedules fill the remaining leads.
-        dec=nm.Decoder(model,run,avail)
-        for (pack,start,end),url in sorted(files.items()):
-            if pack not in packs or not any(start<=h<=end for h in avail):continue
-            try:
-                print("Download",model,stamp,pack,start,end,flush=True)
-                with tempfile.TemporaryFile() as f:
-                    with nm.S.get(url,stream=True,timeout=(20,180)) as r:
-                        r.raise_for_status()
-                        for chunk in r.iter_content(1024*1024):f.write(chunk)
-                    f.seek(0)
-                    if f.read(4)!=b"GRIB":raise ValueError("Not GRIB")
-                    f.seek(0);dec.read(f)
-            except Exception as e:
-                if pack in required:raise
-                print("Optional package failed",pack,e,flush=True)
-        pub=Publisher(model,run,steps[-1]);pub.manifest["package_signature"]=signature;fields_from_decoder(dec,pub);pub.finish(old);return
-    print("No public package for cycle",model,cycle,flush=True)
+                        start=max(direct);duration=h-start;v=series[start,h]
+                if v is not None:
+                    v = np.where(v < -.05, np.nan, np.maximum(v, 0))
+                    if np.isfinite(v).any():
+                        pub.add(zone,k,grid,h,{k:v},duration)
+
+
+def package_signature(files):
+    return ";".join(f"{p}:{a}:{b}" for p, a, b in sorted(files))
+
+
+def french(model, cycle, old):
+    groups = nm.resources(model)
+    steps = plan(model, 0)
+    now = dt.datetime.now(UTC)
+    for stamp, files in sorted(groups.items(), reverse=True):
+        run = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        if not dt.timedelta(0) <= now - run < dt.timedelta(hours=24):
+            print(model, stamp, "ineligible age", now - run, flush=True)
+            continue
+        if old.get("run", 0) > int(run.timestamp()):
+            return
+        missing = nm.missing_packages(model, files, steps)
+        end = min((h for gaps in missing.values() for h in gaps), default=steps[-1] + 1) - 1
+        avail = [h for h in steps if h <= end]
+        if len(avail) < 3 or run + dt.timedelta(hours=end) <= now:
+            print(model, stamp, "no usable contiguous coverage", missing, flush=True)
+            continue
+        if any(protects_horizon(old, run, z, "t2", end) for z in nm.MODEL[model][1]):
+            print(model, stamp, f"H+{end} would shorten a recent forecast", flush=True)
+            continue
+        selected = {key: url for key, url in files.items() if key[1] <= end}
+        if (old.get("run") == int(run.timestamp()) and
+                old.get("package_signature") == package_signature(selected) and ready(old, run, avail)):
+            return
+        dec, successful = nm.decode_packages(model, run, avail, selected)
+        pub = Publisher(model, run, steps[-1])
+        pub.manifest["available_hours"] = end
+        pub.manifest["package_signature"] = package_signature(successful)
+        fields_from_decoder(dec, pub)
+        pub.finish(old)
+        return
+    print("No suitable public package for cycle", model, cycle, flush=True)
+
 def recover_ifs_fields(dec, batch, target):
     """Request only missing messages. A successful retrieval can omit indices."""
     from ecmwf.opendata import Client
@@ -250,7 +321,7 @@ def gfs_run(cycle,old):
     for h in steps:
         time.sleep(11)
         try:
-            blob=gfs.download(run,h);decoded=gfs.decode(blob)
+            blob=gfs.download(run,h);decoded=gfs.decode(blob,run,h)
             core=("z500","pressure","t500","t850","t2")
             if not all(k in decoded for k in core):raise ValueError("Missing core fields")
             for zone,b in zones.items():

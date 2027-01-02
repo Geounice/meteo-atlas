@@ -44,7 +44,7 @@ label{display:block;color:var(--muted);font-size:13px;margin:0 0 6px}
 #archiveGeoStatus{display:block;margin-top:5px}
 .archive-zoomable{touch-action:none;cursor:grab}
 #archiveDesktopEmpty{display:none}
-@media(max-width:600px){.grid>.group{grid-column:1/-1}}
+
 @media(max-width:370px){
  .panel{padding:14px}
  #archiveHeading{font-size:18px}
@@ -72,4 +72,17 @@ label{display:block;color:var(--muted);font-size:13px;margin:0 0 6px}
  #archiveDesktopEmpty strong{font-size:20px;color:var(--text);font-weight:600}
  #archiveDesktopEmpty p{font-size:14px;max-width:360px;line-height:1.55;margin-top:8px}
  #archiveCredits{grid-column:1/-1;margin:0}
+}
+/* Le sélecteur du paramètre doit afficher le libellé complet sur iPhone. */
+@media(max-width:600px){
+ .grid>div{grid-column:1/-1}
+ .grid>div:not(.group){display:grid;grid-template-columns:87px minmax(0,1fr);align-items:center}
+ .grid .group{grid-template-columns:62px minmax(0,1fr);align-items:center;gap:6px;padding-top:10px}
+ .grid label{margin:0}
+ .group strong,.group small{grid-column:1/-1}
+ .grid{gap:10px}
+ #load{scroll-margin-bottom:calc(94px + var(--bottom))}
+}
+@media(max-width:374px){
+ .grid>div:not(.group),.grid .group{grid-template-columns:minmax(0,1fr);gap:5px}
 }

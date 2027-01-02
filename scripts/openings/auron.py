@@ -97,13 +97,28 @@ def _crop(image, x1, y1, x2, y2):
     return image.crop(tuple(round(v * 2) for v in (x1, y1, x2, y2)))
 
 
-def _records(image):
+# La feuille numérique de janvier a des séparateurs verticaux droits.
+# Le document de décembre est un scan incliné. Détecter la géométrie
+# avant toute lecture, sans rapprocher des noms ou des dates approximatifs.
+DIGITAL = ((251, 21, 10, -5), (804.5, 9, 2, -5),
+           (1088.5, 9, 2, -5), (1364, 6, 3, -5))
+
+
+def _digital(image):
+    for x in (94.5, 119.5, 282, 334.5, 387):
+        strip = np.asarray(_crop(image, x-1, 254, x+1.5, 1480))
+        if (strip.max(axis=2) < 120).any(axis=1).mean() < .5:
+            return False
+    return True
+
+
+def _records(image, digital=False):
     for lift in (False, True):
         labels, marks = [], []
-        for top, runs, lifts, shift in SECTORS:
+        for top, runs, lifts, shift in (DIGITAL if digital else SECTORS):
             for i in range(lifts if lift else runs):
-                y = top + 20.75 * i - (1.4 if top == 818 and i >= 2 else 0)
-                offset = shift + i * .09
+                y = top + 20.75 * i - (1.4 if top in (818, 804.5) and i >= 2 else 0)
+                offset = shift if digital else shift + i * .09
                 def cell(start, end):
                     return _crop(image, start-offset, y+1, end-offset, y+19.5)
                 if lift:
@@ -130,7 +145,9 @@ def parse_image(image, geo, now=None):
     if image.size != (2400, 3100) or geo.get("name") != "auron":
         return result
     image = image.convert("RGB")
-    header = _ascii(_ocr(ImageOps.autocontrast(_crop(image, 274, 72, 755, 134).convert("L"))))
+    digital = _digital(image)
+    box = (274, 65, 755, 125) if digital else (274, 72, 755, 134)
+    header = _ascii(_ocr(ImageOps.autocontrast(_crop(image, *box).convert("L"))))
     date_expr = (rf"\b{DAYS[today.weekday()]} 0?{today.day} "
                  rf"{MONTHS[today.month - 1]} {today.year}\b")
     if "PREVISIONS D OUVERTURE" not in header or not re.search(date_expr, header):
@@ -141,7 +158,7 @@ def parse_image(image, geo, now=None):
         kind = "lift" if prop["kind"] == "lift" else prop["difficulty"]
         if prop["name"]:
             index[kind, _key(prop["name"])].append(str(feature["id"]))
-    records = list(_records(image))
+    records = list(_records(image, digital))
     counts = Counter(k for k, _ in records)
     candidates = [(k, state) for k, state in records if state and counts[k] == 1 and k in index]
     # Vérifier le format de la feuille entière avant de réutiliser un seul symbole.

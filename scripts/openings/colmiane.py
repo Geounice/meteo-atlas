@@ -12,7 +12,7 @@ import re
 import subprocess
 import sys
 import unicodedata
-from urllib.request import urlopen
+from transport import read_url
 from zoneinfo import ZoneInfo
 from PIL import Image
 
@@ -37,16 +37,6 @@ LIFTS = {"Téléski du Col": ("platter", "Col"), "Téléski de la Banane": ("pla
 
 def norm(s):
     return re.sub("[^a-z0-9]", "", unicodedata.normalize("NFD", s.lower()))
-
-
-def read_url(url, mime):
-    with urlopen(url, timeout=20) as response:
-        if response.status != 200 or response.url != url or response.headers.get_content_type() != mime:
-            raise ValueError("Source inattendue")
-        data = response.read(4_000_001)
-        if len(data) > 4_000_000:
-            raise ValueError("Fichier trop grand")
-        return data
 
 
 def ocr(image, box, table=False):
